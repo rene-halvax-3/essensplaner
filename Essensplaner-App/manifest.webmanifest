@@ -1,0 +1,10 @@
+{
+  "name": "Essensplaner René & Nadine",
+  "short_name": "Essen",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#1f7a5c",
+  "lang": "de"
+}
