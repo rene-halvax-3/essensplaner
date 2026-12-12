@@ -1,5 +1,7 @@
 # Essensplaner René & Nadine
 
+Aktuelle Version: **9** – Änderungen siehe `VERSIONSVERLAUF.md`.
+
 Web-App fürs iPhone: Meal Prep fürs Mittagessen (2 Rezepte pro Woche), Abendessen-Vorschläge, Frühstück, Nachspeise, gemeinsame Einkaufsliste nach Packungsgrößen, Kalorienziele je Person und Rezeptbewertungen.
 
 ## Aufbau
@@ -15,6 +17,12 @@ Web-App fürs iPhone: Meal Prep fürs Mittagessen (2 Rezepte pro Woche), Abendes
 3. `js/config.js` mit Project URL und anon/publishable Key füllen.
 4. GitHub → Settings → Pages → Source „Deploy from a branch“, Branch `main`, Ordner `/ (root)`.
 5. Am iPhone die Pages-Adresse in Safari öffnen → Teilen → „Zum Home-Bildschirm“. Beim ersten Mal „Konto anlegen“, danach anmelden.
+
+## Tracking (Update 2)
+- `supabase/update-2-tracking.sql` einmal im SQL Editor ausführen (Tabellen foods, food_log, weight_log).
+- Lebensmittel: Barcode-Scanner (ZXing, lokal in `js/vendor/zxing.js`), Online-Suche über Open Food Facts, eigene Lebensmittel, Grundzutaten aus dem Katalog.
+- „Gegessen“-Knöpfe in „Heute“ tragen Meal-Prep-Dosen und Rezepte mit den berechneten Nährwerten ein.
+- Gewicht mit Verlauf, auf Knopfdruck ins Profil übernehmen.
 
 ## Rechenweg
 - Grundumsatz nach Mifflin-St Jeor, Aktivitätsfaktor 1,2 + 0,1 je Training pro Woche.

@@ -136,5 +136,40 @@ details.list summary { cursor: pointer; list-style: none; }
 details.list summary::-webkit-details-marker { display: none; }
 details.list[open] summary { margin-bottom: 6px; }
 .src-mealprep { background: var(--brand-2); color: var(--brand); }
-.src-alltag { background: var(--warn); }
+.src-alltag, .src-abend { background: var(--warn); }
+.src-fruehstueck { background: var(--fisch); }
+.src-nachspeise { background: var(--rind); }
 .badge.neu { background: var(--accent); color: #fff; margin-left: 4px; }
+
+.progress h3 { margin: 0 0 8px; font-weight: 500; }
+.pbar { margin: 7px 0; font-size: 14px; }
+.track { height: 8px; background: var(--brand-2); border-radius: 99px; overflow: hidden; margin-top: 3px; }
+.fill { height: 100%; background: var(--brand); border-radius: 99px; }
+.fill.over { background: var(--accent); }
+.done-btn { background: var(--brand-2); color: var(--brand); border-color: transparent; }
+.meal .btn.small { margin-right: 6px; }
+.datenav { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 12px; }
+.datenav .icon:disabled { opacity: .3; }
+.addtools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.addtools .btn { margin: 0; padding: 10px 4px; font-size: 14px; }
+.chipbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 99px; white-space: nowrap; }
+.scanvideo { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000; border-radius: 14px; }
+.addrow.w2 { grid-template-columns: 1fr auto; }
+.addrow.w2 .btn { padding: 0 14px; font-size: 15px; }
+.span2 { grid-column: 1 / -1; }
+.grid2 .btn { margin-top: 4px; }
+.wchart { width: 100%; height: auto; margin-top: 10px; }
+.wline { fill: none; stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; }
+.wdot { fill: var(--brand); }
+.ax { font-size: 10px; fill: var(--muted); }
+.warn-t { color: #b5651d; }
+.spinner.inline { width: 22px; height: 22px; border-width: 3px; display: inline-block; margin: 10px; }
+
+.addtools.two { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.groupsel { margin: 0 0 10px; }
+.shophead { margin: 0 0 2px; font-size: 18px; }
+.item small.shop { color: var(--brand); }
+.chips button b { font-weight: 700; margin-left: 3px; opacity: .8; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.item small.prod { color: var(--ink); font-weight: 600; }
+.assign { width: 32px; height: 32px; background: transparent; font-size: 15px; opacity: .7; }

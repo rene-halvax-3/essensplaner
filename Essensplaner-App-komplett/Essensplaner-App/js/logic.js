@@ -13,7 +13,7 @@ export const recipeById = id => RECIPES.find(r => r.id === id);
 // ---------- Profile & Ziele ----------
 export const DEFAULT_PROFILES = {
   rene: { sex: 'm', weight: 100, height: 189, age: 31, trainings: 3.5, goal: 'abnehmen', delta: 500, proteinPerKg: 1.8, fatPerKg: 0.8, shares: { breakfast: 25, lunch: 35, dinner: 30, snack: 10 } },
-  nadine: { sex: 'w', weight: 65, height: 168, age: 30, trainings: 3.5, goal: 'abnehmen', delta: 400, proteinPerKg: 1.8, fatPerKg: 0.8, shares: { breakfast: 25, lunch: 35, dinner: 30, snack: 10 }, placeholder: true },
+  nadine: { sex: 'w', weight: 65, height: 168, age: 30, trainings: 3.5, goal: 'abnehmen', delta: 400, proteinPerKg: 1.8, fatPerKg: 0.8, dislikes: 'Champignons', shares: { breakfast: 25, lunch: 35, dinner: 30, snack: 10 }, placeholder: true },
 };
 
 export function activityFactor(trainings) {
@@ -119,7 +119,7 @@ export function packLabel(id, buy) {
   const i = ING[id];
   if (!buy) return '';
   if (i.pl === 'Dose') return `${buy.n} ${buy.n === 1 ? 'Dose' : 'Dosen'}`;
-  if (i.pl === 'Stk') return `${buy.total} Stk`;
+  if (i.pl === 'Stk') return `${buy.total} Stk${i.w > 1 ? ` (ca. ${fmtNum(buy.total * i.w)} g)` : ''}`;
   if (i.pl === 'er-Packung') return buy.parts.map(([n, p]) => `${n} × ${p}er`).join(' + ');
   if (i.pl === 'Knolle') return `${buy.n} Knolle${buy.n > 1 ? 'n' : ''}`;
   if (i.pl === 'Scheiben-Packung') return `${buy.n} Packung${buy.n > 1 ? 'en' : ''} (${buy.total} Scheiben)`;
@@ -127,8 +127,9 @@ export function packLabel(id, buy) {
     if (i.pl) return buy.parts.map(([n]) => `${n} × ${i.pl}`).join(' + ');
     return buy.parts.map(([n, p]) => `${n} × ${fmtQty(i.u, p)}`).join(' + ');
   }
-  if (i.u === 'Bund') return `${buy.total} Bund`;
-  return `${buy.total} Stk`;
+  const g = i.w > 1 ? ` (ca. ${fmtNum(Math.round(buy.total * i.w / 10) * 10)} g)` : '';
+  if (i.u === 'Bund') return `${buy.total} Bund${g}`;
+  return `${buy.total} Stk${g}`;
 }
 
 // Anzeige einer Rezeptmenge
@@ -144,7 +145,8 @@ export function amountLabel(id, amount) {
   if (v === 0) v = 0.5;
   const s = fmtNum(v, 1).replace(',5', '½').replace(/^0½$/, '½');
   const plural = { Zehe: 'Zehen', Scheibe: 'Scheiben', Dose: 'Dosen' };
-  return `${s} ${v > 1 && plural[i.u] ? plural[i.u] : i.u}`;
+  const grams = (i.u === 'Stk' || i.u === 'Bund') && i.w > 1 ? ` (ca. ${fmtNum(Math.round(amount * i.w / 10) * 10)} g)` : '';
+  return `${s} ${v > 1 && plural[i.u] ? plural[i.u] : i.u}${grams}`;
 }
 
 // ---------- Wochenplan: Mittag ----------
@@ -199,29 +201,34 @@ export function scaledIngredients(recipe, scale) {
 }
 
 // ---------- Einkaufsliste ----------
-// part: 'mealprep' (Mittag A/B) | 'alltag' (Abend, Frühstück, Nachspeise) | undefined (alles)
+// part: 'mealprep' | 'abend' | 'fruehstueck' | 'nachspeise' | undefined (alles)
+export const LIST_PARTS = [['mealprep', 'Meal Prep'], ['abend', 'Abendessen'], ['fruehstueck', 'Frühstück'], ['nachspeise', 'Nachspeise']];
 export function shoppingNeeds(plan, tg, part) {
   const need = {};
+  const want = k => !part || part === k;
   const add = (recipe, scale) => {
     for (const [id, amt] of recipe.ing) {
       const n = need[id] || (need[id] = { amount: 0, for: new Set() });
       n.amount += amt * scale; n.for.add(recipe.short || recipe.title.split(/ mit | aus | \(| – /)[0]);
     }
   };
-  if (part !== 'alltag') {
+  if (want('mealprep')) {
     const lp = lunchPlan(plan, tg);
     for (const s of Object.values(lp)) add(s.recipe, s.scale);
   }
-  if (part !== 'mealprep') {
-    const bf = plan.breakfast || {};
-    for (const [day] of DAYS) {
+  const bf = plan.breakfast || {};
+  for (const [day] of DAYS) {
+    if (want('abend')) {
       const r = recipeById(plan.dinners?.[day]);
       if (r) add(r, scaleForEaters(r, [{ person: 'rene' }, { person: 'nadine' }], tg, 'dinner', true).scale);
-      if (bf.shop === false) continue;
+    }
+    if (want('fruehstueck') && bf.shop !== false) {
       const bid = bf.days?.[day] ?? (bf.everyDay ? bf.default : null);
       const b = recipeById(bid);
       if (b) add(b, scaleForEaters(b, [{ person: 'rene' }, { person: 'nadine' }], tg, 'breakfast', false).scale);
     }
+  }
+  if (want('nachspeise')) {
     const d = recipeById(plan.dessert);
     if (d) add(d, 1);
   }
@@ -255,11 +262,17 @@ function pickWeighted(list, rnd) {
   return list[list.length - 1]?.item;
 }
 
-export function propose({ ratings = [], previous = [], days = 5, rnd = Math.random, keep = {} } = {}) {
+export function dislikeHit(recipe, dislikes = []) {
+  if (!dislikes.length) return null;
+  const names = [recipe.title, ...recipe.ing.map(([id]) => ING[id].n)].join(' | ').toLowerCase();
+  return dislikes.find(d => names.includes(d)) || null;
+}
+
+export function propose({ ratings = [], previous = [], days = 5, rnd = Math.random, keep = {}, dislikes = [] } = {}) {
   const recent = new Set(previous.slice(0, 2).flatMap(p => [p.lunch?.A, p.lunch?.B]));
   const recentDinner = new Set(previous.slice(0, 1).flatMap(p => Object.values(p.dinners || {})));
   const lastHadLight = previous.length === 0 || ['fisch', 'veggie'].some(t => [previous[0].lunch?.A, previous[0].lunch?.B].map(recipeById).some(r => r?.type === t));
-  const ok = r => avgRating(ratings, r.id).min > 2;
+  const ok = r => avgRating(ratings, r.id).min > 2 && !dislikeHit(r, dislikes);
   const weight = r => Math.pow(avgRating(ratings, r.id).avg, 2) * (recent.has(r.id) ? 0.05 : 1);
 
   const lunches = RECIPES.filter(r => r.meal === 'lunch' && ok(r));
