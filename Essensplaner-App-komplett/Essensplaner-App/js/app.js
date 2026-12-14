@@ -5,7 +5,7 @@ const NAME2ID = Object.fromEntries(Object.values(ING).map(i => [i.n, i.id]));
 import * as L from './logic.js';
 import * as T from './track.js';
 
-export const APP_VERSION = '18';
+export const APP_VERSION = '19';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 0) => L.fmtNum(v, d);
@@ -368,6 +368,36 @@ async function addLog(entry) {
   S.log.push(data); return true;
 }
 
+// ---- Rezepte im Tagebuch ----
+const LOGMEAL = { lunch: 'lunch', dinner: 'dinner', breakfast: 'breakfast', dessert: 'snack' };
+function recipeFood(r, p, planned = null) {
+  let portion, label;
+  if (planned) { portion = planned.nut; label = planned.label; }
+  else if (r.meal === 'dessert') { portion = L.perPortion(r); label = '1 Stück'; }
+  else { portion = L.scaleForEaters(r, [{ person: p }], tg(), r.meal, false).total; label = '1 Portion – passend zu deinem Ziel'; }
+  return { key: 'rez:' + r.id, recipe: r.id, name: planned?.name || r.title, brand: planned ? 'laut Plan' : (MEAL_LABEL[r.meal] || '').split(' (')[0], portion, portionLabel: label, meal: planned?.meal || LOGMEAL[r.meal], planRef: planned?.ref || null, source: 'rezept', per100: portion };
+}
+function plannedFor(p, iso) {
+  const d = new Date(iso + 'T12:00');
+  const plan = S.plans[L.isoDate(L.mondayOf(d))];
+  if (!plan) return [];
+  const dk = L.dayKeyOf(d), tgs = tg(), out = [];
+  const add = (r, meal, name, nut) => out.push(recipeFood(r, p, { name, meal, nut, ref: `plan:${meal}:${name}`, label: meal === 'lunch' ? 'deine Dose laut Plan' : meal === 'snack' ? '1 Stück' : 'deine Portion laut Plan' }));
+  const b = L.recipeById(plan.breakfast?.days?.[dk] || plan.breakfast?.default);
+  if (b) add(b, 'breakfast', b.title, L.scaleForEaters(b, [{ person: p }], tgs, 'breakfast', false).total);
+  const lp = L.lunchPlan(plan, tgs);
+  for (const x of Object.values(lp)) { const e = x.eaters.find(e => e.day === dk && e.person === p); if (e) add(x.recipe, 'lunch', x.recipe.title + ' (Meal Prep)', e.nut); }
+  const dn = L.recipeById(plan.dinners?.[dk]);
+  if (dn) add(dn, 'dinner', dn.title, L.scaleForEaters(dn, [{ person: 'rene' }, { person: 'nadine' }], tgs, 'dinner', true).eaters.find(e => e.person === p).nut);
+  const ds = L.recipeById(plan.dessert);
+  if (ds) add(ds, 'snack', ds.title + ' (1 Stück)', L.perPortion(ds));
+  return out;
+}
+const foodNut = (f, amt) => f.recipe
+  ? { kcal: Math.round(f.portion.kcal * amt), protein: Math.round(f.portion.protein * amt * 10) / 10, carbs: Math.round(f.portion.carbs * amt * 10) / 10, fat: Math.round(f.portion.fat * amt * 10) / 10 }
+  : T.nutFor(f, amt);
+const portLabel = (a, f) => { const st = L.recipeById(f.recipe)?.meal === 'dessert'; return a === 0.5 ? (st ? '½ Stück' : '½ Portion') : a === 1 ? (st ? '1 Stück' : '1 Portion') : `${fmt(a, 2)} ${st ? 'Stück' : 'Portionen'}`; };
+
 // ---- Tagebuch ----
 function viewDiary() {
   const p = me();
@@ -379,11 +409,14 @@ function viewDiary() {
   let html = `<header class="hero"><h1>Tagebuch</h1><div class="seg small">${L.PERSONS.map(([id, n]) => `<button class="${p === id ? 'on' : ''}" data-a="viewas" data-v="${id}">${n}</button>`).join('')}</div></header>
     <div class="datenav"><button class="icon" data-a="dday" data-v="-1">‹</button><b>${isToday ? 'Heute' : d.toLocaleDateString('de-AT', { weekday: 'long', day: '2-digit', month: '2-digit' })}</b><button class="icon" data-a="dday" data-v="1" ${isToday ? 'disabled' : ''}>›</button></div>
     ${progressCard(p, day, false)}`;
+  const planned = plannedFor(p, day);
   for (const [m, label] of MEALS) {
     const items = list.filter(e => e.meal === m);
     const s = sumLog(items);
+    const open = planned.map((f, i) => [f, i]).filter(([f]) => f.meal === m && !list.some(e => e.ref === f.planRef));
     html += `<section class="card list"><div class="row between"><h4>${label}</h4><small class="muted">${fmt(s.kcal)} kcal · ${fmt(s.protein)} g E</small></div>
       ${items.map(e => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><button class="icon del" data-a="dellog" data-v="${e.id}">🗑</button></div>`).join('')}
+      ${open.map(([f, i]) => `<div class="item planned"><span class="grow">📅 ${esc(f.name)}<small>geplant · ${fmt(f.portion.kcal)} kcal · ${fmt(f.portion.protein)} g Eiweiß</small></span><button class="btn small primary" data-a="eatplanned" data-v="${i}">✓ Gegessen</button></div>`).join('')}
       <button class="btn small ghost" data-a="addfood" data-v="${m}">+ Eintragen</button></section>`;
   }
   html += weightCard(p);
@@ -420,6 +453,26 @@ function addModal() {
     <p class="small muted" id="scanmsg">Barcode in den Rahmen halten …</p>
     <form id="barcodeform" class="addrow w2"><input name="code" inputmode="numeric" placeholder="oder Nummer eintippen"><button class="btn primary" type="submit">Suchen</button></form>
     <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
+  if (A.step === 'amount' && A.food.recipe) {
+    const f = A.food; const a = A.grams;
+    return head('Menge') + `<h3>${esc(f.name)}</h3><p class="small muted">${esc(f.portionLabel)}: ${fmt(f.portion.kcal)} kcal, ${fmt(f.portion.protein)} g Eiweiß, ${fmt(f.portion.carbs)} g KH, ${fmt(f.portion.fat)} g Fett</p>
+      <form id="amountform"><label>Menge in ${L.recipeById(f.recipe)?.meal === 'dessert' ? 'Stück' : 'Portionen'}<input id="grams" name="grams" type="number" step="0.25" min="0.25" inputmode="decimal" value="${a}" required></label>
+      <div class="chips">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(v => `<button type="button" class="chipbtn" data-a="setgrams" data-v="${v}">${String(v).replace('.', ',')}</button>`).join('')}</div>
+      <p class="nut" id="amountnut">${nutLine(foodNut(f, a))}</p>
+      <label>Mahlzeit${mealSel}</label>
+      <button class="btn primary" type="submit">Eintragen</button></form>
+      <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
+  }
+  if (A.step === 'recipes') {
+    const order = { breakfast: ['breakfast'], lunch: ['lunch', 'dinner'], dinner: ['dinner', 'lunch'], snack: ['dessert'] }[A.meal] || ['lunch', 'dinner'];
+    const groups = [...order, ...['breakfast', 'lunch', 'dinner', 'dessert'].filter(k => !order.includes(k))];
+    A.recipes = []; let h = '';
+    for (const k of groups) {
+      h += `<h4>${esc(MEAL_LABEL[k])}</h4>`;
+      for (const r of RECIPES.filter(r => r.meal === k)) { const f = recipeFood(r, me()); h += recipeRow(f, A.recipes.length); A.recipes.push(f); }
+    }
+    return head('Rezept wählen') + `<p class="small muted">Portion = passend zu deinem Kalorienziel für diese Mahlzeit, bei Nachspeisen 1 Stück.</p>${h}<button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
+  }
   if (A.step === 'amount') {
     const f = A.food; const g = A.grams;
     const n = T.nutFor(f, g);
@@ -454,11 +507,12 @@ function addModal() {
     <div class="addtools two"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="custom">✏️ Von Hand</button></div>
     <input id="foodsearch" class="search" placeholder="Produkt suchen, z. B. Milsani Skyr …" value="${esc(A.query || '')}" autocomplete="off">
     <div id="foodresults">${foodResults()}</div>`;
-  return head('Eintragen') + `<div class="addtools"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="custom">✏️ Neu</button><button class="btn" data-a="addstep" data-v="quick">⚡ kcal</button></div>
-    <input id="foodsearch" class="search" placeholder="Eintippen, z. B. Laugenstriezel, Skyr, Banane …" value="${esc(A.query || '')}" autocomplete="off">
+  return head('Eintragen') + `<div class="addtools four"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="recipes">📖 Rezept</button><button class="btn" data-a="addstep" data-v="custom">✏️ Neu</button><button class="btn" data-a="addstep" data-v="quick">⚡ kcal</button></div>
+    <input id="foodsearch" class="search" placeholder="Eintippen, z. B. Chili, Laugenstriezel, Skyr …" value="${esc(A.query || '')}" autocomplete="off">
     <div id="foodresults">${foodResults()}</div>`;
 }
 
+const recipeRow = (f, i, src = 'rezept') => `<button class="card rcard" data-a="pickfood" data-src="${src}" data-v="${i}"><div class="grow"><b>${esc(f.name)}</b><br><small class="muted">📖 ${esc(f.brand)}</small></div><div class="rnut"><b>${fmt(f.portion.kcal)}</b><small>kcal/Portion</small><b>${fmt(f.portion.protein)} g</b><small>Eiweiß</small></div></button>`;
 function foodResults() {
   const A = S.add;
   const row = (f, i, src) => `<button class="card rcard" data-a="pickfood" data-src="${src}" data-v="${i}"><div class="grow"><b>${esc(f.name)}</b><br><small class="muted">${esc(f.brand || '')}</small></div><div class="rnut"><b>${fmt(f.per100.kcal)}</b><small>kcal/100 g</small><b>${fmt(f.per100.protein, 1)} g</b><small>Eiweiß</small></div></button>`;
@@ -467,11 +521,15 @@ function foodResults() {
     const seen = new Set(); const rec = [];
     for (const e of [...S.log].reverse()) { if (e.person !== me() || seen.has(e.name) || (e.ref || '').startsWith('plan:')) continue; seen.add(e.name); rec.push(e); if (rec.length >= 12) break; }
     A.recentList = rec;
-    return rec.length ? `<h4>Zuletzt gegessen</h4>${rec.map((e, i) => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><button class="btn small primary" data-a="readd" data-v="${i}">+</button></div>`).join('')}` : '<p class="small muted center-t">Tipp: Barcode scannen geht am schnellsten.</p>';
+    A.planned = A.mode === 'assign' ? [] : plannedFor(me(), diaryIso()).filter(f => !dayLog(me(), diaryIso()).some(e => e.ref === f.planRef));
+    const plannedHtml = A.planned.length ? `<h4>Laut Plan für diesen Tag</h4>${A.planned.map((f, i) => recipeRow(f, i, 'plan')).join('')}` : '';
+    return plannedHtml + (rec.length ? `<h4>Zuletzt gegessen</h4>${rec.map((e, i) => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><button class="btn small primary" data-a="readd" data-v="${i}">+</button></div>`).join('')}` : '<p class="small muted center-t">Tipp: Barcode scannen geht am schnellsten. Fertige Gerichte findest du unter „📖 Rezept“.</p>');
   }
   A.local = T.searchLocal(A.query, S.foods.filter(f => !String(f.source || '').startsWith('zutat:')));
-  return `${A.local.map((f, i) => row(f, i, 'local')).join('')}
-    ${A.local.length ? '' : '<p class="small muted">Nichts in der eigenen Liste gefunden.</p>'}
+  const words = A.query.trim().toLowerCase().split(/\s+/);
+  A.recipes = A.mode === 'assign' ? [] : RECIPES.filter(r => words.every(w => r.title.toLowerCase().includes(w))).slice(0, 12).map(r => recipeFood(r, me()));
+  return `${A.recipes.map((f, i) => recipeRow(f, i)).join('')}${A.local.map((f, i) => row(f, i, 'local')).join('')}
+    ${A.local.length || A.recipes.length ? '' : '<p class="small muted">Nichts in der eigenen Liste gefunden.</p>'}
     ${A.online ? A.online.map((f, i) => row(f, i, 'online')).join('') || '<p class="small muted">Online nichts gefunden.</p>' : `<button class="btn" data-a="offsearch">🌐 Online suchen (Open Food Facts)</button>`}
     <div class="addtools two"><button class="btn" data-a="addstep" data-v="custom">✏️ „${esc(A.query)}“ selbst anlegen</button><button class="btn" data-a="addstep" data-v="quick">⚡ Nur kcal eintragen</button></div>
     ${A.loading ? '<div class="center-t"><div class="spinner inline"></div></div>' : ''}`;
@@ -502,7 +560,9 @@ async function lookupBarcode(code) {
 }
 function chooseFood(food) {
   if (S.add.mode === 'assign') { assignProduct(S.add.ingId, food); return; }
-  S.add.food = food; S.add.grams = Math.round(food.serving || 100); addStep('amount');
+  S.add.food = food;
+  if (food.recipe) { S.add.grams = 1; if (food.meal) S.add.meal = food.meal; } else S.add.grams = Math.round(food.serving || 100);
+  addStep('amount');
 }
 const productFor = id => S.foods.find(f => f.source === 'zutat:' + id);
 const productLabel = id => { const f = productFor(id); return f ? [f.brand, f.name].filter(Boolean).join(' – ') : ''; };
@@ -899,6 +959,11 @@ document.addEventListener('click', async ev => {
     case 'dday': { const nd = L.isoDate(L.addDays(new Date(diaryIso() + 'T12:00'), +v)); S.diaryDate = nd > todayIso() ? todayIso() : nd; render(); break; }
     case 'dellog': S.log = S.log.filter(e => e.id !== v); render(); await S.sb.from('food_log').delete().eq('id', v); break;
     case 'addfood': openAdd(v); break;
+    case 'eatplanned': {
+      const f = plannedFor(me(), diaryIso())[+v]; if (!f) break;
+      const ok = await addLog({ meal: f.meal, name: f.name, ref: f.planRef, grams: null, ...f.portion, source: 'plan' });
+      if (ok) { toast('Eingetragen'); render(); } break;
+    }
     case 'assign': S.add = { mode: 'assign', ingId: v, step: 'search', query: '' }; S.modal = addModal; render(); break;
     case 'unassign': { const f = productFor(v); if (f) { await S.sb.from('foods').delete().eq('id', f.id); S.foods = S.foods.filter(x => x.id !== f.id); } S.add = null; S.modal = null; render(); break; }
     case 'closeadd': T.stopScanner(); S.add = null; S.modal = null; render(); break;
@@ -909,7 +974,8 @@ document.addEventListener('click', async ev => {
       S.add.loading = false; const r = document.getElementById('foodresults'); if (r) r.innerHTML = foodResults(); break;
     }
     case 'pickfood': {
-      let food = (el.dataset.src === 'online' ? S.add.online : S.add.local)[+v];
+      let food = ({ online: S.add.online, local: S.add.local, rezept: S.add.recipes, plan: S.add.planned }[el.dataset.src] || [])[+v];
+      if (!food) break;
       if (food.source === 'off' && food.barcode && !S.foods.some(f => f.barcode === food.barcode)) {
         const { data } = await S.sb.from('foods').insert({ barcode: food.barcode, name: food.name, brand: food.brand, kcal: food.per100.kcal, protein: food.per100.protein, carbs: food.per100.carbs, fat: food.per100.fat, serving_g: food.serving, source: 'off' }).select().single();
         if (data) { S.foods.push(data); food = T.fromDB(data); }
@@ -978,7 +1044,7 @@ document.addEventListener('input', ev => {
   }
   if (el.id === 'grams') {
     S.add.grams = +el.value || 0;
-    const n = document.getElementById('amountnut'); if (n) n.innerHTML = nutLine(T.nutFor(S.add.food, S.add.grams));
+    const n = document.getElementById('amountnut'); if (n) n.innerHTML = nutLine(foodNut(S.add.food, S.add.grams));
     return;
   }
   if (el.dataset?.a === 'search') {
@@ -997,7 +1063,12 @@ document.addEventListener('submit', async ev => {
   }
   if (f.id === 'barcodeform') { T.stopScanner(); await lookupBarcode(f.code.value); return; }
   if (f.id === 'amountform') {
-    const A = S.add; const g = +f.grams.value; const n = T.nutFor(A.food, g);
+    const A = S.add; const g = +String(f.grams.value).replace(',', '.'); const n = foodNut(A.food, g);
+    if (A.food.recipe) {
+      const ok = await addLog({ meal: document.getElementById('addmeal').value, name: A.food.planRef && g === 1 ? A.food.name : `${A.food.name} (${portLabel(g, A.food)})`, grams: null, ...n, source: 'rezept', ref: A.food.planRef && g === 1 ? A.food.planRef : 'rez:' + A.food.recipe });
+      if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; S.tab = 'tagebuch'; render(); }
+      return;
+    }
     const ok = await addLog({ meal: document.getElementById('addmeal').value, name: A.food.name + (A.food.brand && A.food.brand !== 'Grundzutat' ? ` (${A.food.brand})` : ''), grams: g, ...n, source: A.food.source, ref: A.food.key });
     if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; S.tab = 'tagebuch'; render(); }
     return;
