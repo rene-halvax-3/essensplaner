@@ -5,7 +5,7 @@ const NAME2ID = Object.fromEntries(Object.values(ING).map(i => [i.n, i.id]));
 import * as L from './logic.js';
 import * as T from './track.js';
 
-export const APP_VERSION = '19';
+export const APP_VERSION = '20';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 0) => L.fmtNum(v, d);
@@ -618,11 +618,8 @@ function viewWeek() {
     })()}
     <p class="small muted">Ihr esst am gleichen Tag das gleiche, immer abwechselnd A-B-A-B. Welches Gericht am Montag startet, wählt die App so, dass möglichst wenig eingefroren werden muss. ❄️ = am Sonntag einfrieren, die App erinnert am Vorabend ans Auftauen. Ziel Mittag: René ${fmt(tgs.rene.meals.lunch.kcal)} kcal, Nadine ${fmt(tgs.nadine.meals.lunch.kcal)} kcal.</p>
     <button class="btn primary" data-a="cook">👨‍🍳 Sonntag: Kochplan & Abfüllen</button>
-    ${calUrl() ? `<a class="btn" href="${esc(calUrl())}">📅 Kalender abonnieren (automatisch)</a>
-    <p class="small muted">Einmal pro Handy antippen und „Abonnieren“ wählen. Danach kommen alle geplanten Wochen automatisch in den iPhone-Kalender: am Vorabend 19:30 „Auftauen“ (nur wenn etwas eingefroren ist) und um 11:45 „Mittag“ mit der Zubereitung.</p>
-    <details data-key="calmanual" ${S.openDetails.has('calmanual') ? 'open' : ''}><summary class="small">Lieber nur diese Woche einmalig eintragen?</summary><button class="btn small" data-a="ics">📅 Diese Woche in den Kalender</button></details>`
-    : `<button class="btn" data-a="ics">📅 Erinnerungen in den Kalender</button>
-    <p class="small muted">Legt im iPhone-Kalender Termine mit Hinweis an (Auftauen am Vorabend 19:30, Mittag 11:45). Für das automatische Kalender-Abo fehlt noch das Datenbank-Update 3.</p>`}</section>`;
+    <button class="btn" data-a="ics">📅 Erinnerungen dieser Woche in den Kalender</button>
+    <p class="small muted">Legt die Termine dieser Woche mit Hinweis an: am Vorabend 19:30 „Auftauen“ (nur wenn etwas eingefroren ist) und um 11:45 „Mittag“ mit der Zubereitung. Das Handy fragt, in welche App bzw. welchen Kalender. Einmal pro Woche an beiden Handys antippen.</p></section>`;
 
   // Abendessen
   const dinners = RECIPES.filter(r => r.meal === 'dinner');
