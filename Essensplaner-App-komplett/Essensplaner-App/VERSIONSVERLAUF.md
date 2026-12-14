@@ -8,6 +8,12 @@ App-Adresse: https://rene-halvax-3.github.io/essensplaner/Essensplaner-App-kompl
 
 ---
 
+## Version 17 – 14.12.2026
+- **Immer abwechselnd A-B-A-B** (Mo, Mi, Fr das eine Gericht, Di, Do das andere), für beide gleich
+- Die App wählt nur noch, welches der beiden Gerichte am Montag beginnt – so, dass möglichst wenig eingefroren werden muss (Gerichte mit rohem Fleisch kommen eher auf Di/Do)
+- Ersetzt die Tagesverteilung aus Version 12
+- **Datenbank:** keine Änderung
+
 ## Version 16 – 13.12.2026
 - „Vorrat prüfen“ in der Einkaufsliste bleibt beim Abhaken offen (vorher klappte es nach jedem Haken zu). Gleiches gilt für die aufgeklappten Zutaten im Kochplan
 - Zur Erinnerung (seit Version 15): „Einkaufsliste erzeugen“ ersetzt alle Plan-Einträge der alten Woche (Meal Prep, Abendessen, Frühstück, Nachspeise) – nur eure eigenen Einträge bleiben stehen

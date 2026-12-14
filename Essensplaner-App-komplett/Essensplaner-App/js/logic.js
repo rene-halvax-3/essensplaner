@@ -152,24 +152,20 @@ export function amountLabel(id, amount) {
 // ---------- Wochenplan: Mittag ----------
 // Tage auf Gericht A und B verteilen: möglichst wenig einfrieren, dann möglichst abwechseln.
 // Beide essen am gleichen Tag das gleiche.
+// Tage auf Gericht A und B verteilen: immer abwechselnd (A-B-A-B …).
+// Welches Gericht am Montag beginnt, wird so gewählt, dass möglichst wenig eingefroren werden muss
+// (rohes Fleisch zählt dabei stärker). Beide essen am gleichen Tag das gleiche.
 export function bestSchedule(rA, rB, days) {
   if (!rB) return Array.from({ length: days }, () => 'A');
   if (!rA) return Array.from({ length: days }, () => 'B');
   const shelf = { A: rA.shelf || 4, B: rB.shelf || 4 };
-  // rohes Fleisch einfrieren vermeiden wir noch stärker als fertige Dosen
   const cost = { A: rA.fresh ? 150 : 100, B: rB.fresh ? 150 : 100 };
-  const minEach = days >= 4 ? 2 : 1;
-  let best = null;
-  for (let m = 0; m < (1 << days); m++) {
-    const sch = Array.from({ length: days }, (_, d) => (m >> d) & 1 ? 'B' : 'A');
-    const nA = sch.filter(x => x === 'A').length, nB = days - nA;
-    if (nA < minEach || nB < minEach) continue;
-    const freezes = sch.reduce((t, sl, d) => t + (d + 1 > shelf[sl] ? cost[sl] : 0), 0);
-    const repeats = sch.reduce((t, sl, d) => t + (d > 0 && sch[d - 1] === sl ? 1 : 0), 0);
-    const score = freezes + repeats * 2 + (nA < nB ? 1 : 0) + (sch[0] === 'A' ? 0 : 0.5);
-    if (!best || score < best.score) best = { sch, score, freezes };
-  }
-  return best.sch;
+  const cand = [
+    Array.from({ length: days }, (_, d) => (d % 2 === 0 ? 'A' : 'B')),
+    Array.from({ length: days }, (_, d) => (d % 2 === 0 ? 'B' : 'A')),
+  ];
+  const score = sch => sch.reduce((t, sl, d) => t + (d + 1 > shelf[sl] ? cost[sl] : 0), 0);
+  return score(cand[1]) < score(cand[0]) ? cand[1] : cand[0];
 }
 
 export function lunchContainers(days, sched) {

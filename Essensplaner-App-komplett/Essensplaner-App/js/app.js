@@ -5,7 +5,7 @@ const NAME2ID = Object.fromEntries(Object.values(ING).map(i => [i.n, i.id]));
 import * as L from './logic.js';
 import * as T from './track.js';
 
-export const APP_VERSION = '16';
+export const APP_VERSION = '17';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 0) => L.fmtNum(v, d);
@@ -541,9 +541,9 @@ function viewWeek() {
       const s4 = L.bestSchedule(rA, rB, 4);
       const fz4 = s4.filter((sl, i) => i + 1 > ((sl === 'A' ? rA : rB)?.shelf || 4)).length;
       if (!fz) return '<p class="small">✅ Diese Woche muss nichts eingefroren werden.</p>';
-      return `<p class="small">❄️ ${fz} ${fz === 1 ? 'Dose' : 'Dosen'} einfrieren – die Tage sind schon so verteilt, dass es so wenige wie möglich sind.${days === 5 && fz4 === 0 ? ' Tipp: Mit „Mo–Do“ müsste gar nichts eingefroren werden.' : ''}</p>`;
+      return `<p class="small">❄️ ${fz} ${fz === 1 ? 'Dose' : 'Dosen'} einfrieren – beim Abwechseln sind das so wenige wie möglich.${days === 5 && fz4 === 0 ? ' Tipp: Mit „Mo–Do“ müsste gar nichts eingefroren werden.' : ''}</p>`;
     })()}
-    <p class="small muted">Ihr esst am gleichen Tag das gleiche. Die App verteilt die Tage so, dass möglichst wenig eingefroren werden muss – rohes Fleisch kommt bevorzugt an den ersten Tagen dran. ❄️ = am Sonntag einfrieren, die App erinnert am Vorabend ans Auftauen. Ziel Mittag: René ${fmt(tgs.rene.meals.lunch.kcal)} kcal, Nadine ${fmt(tgs.nadine.meals.lunch.kcal)} kcal.</p>
+    <p class="small muted">Ihr esst am gleichen Tag das gleiche, immer abwechselnd A-B-A-B. Welches Gericht am Montag startet, wählt die App so, dass möglichst wenig eingefroren werden muss. ❄️ = am Sonntag einfrieren, die App erinnert am Vorabend ans Auftauen. Ziel Mittag: René ${fmt(tgs.rene.meals.lunch.kcal)} kcal, Nadine ${fmt(tgs.nadine.meals.lunch.kcal)} kcal.</p>
     <button class="btn primary" data-a="cook">👨‍🍳 Sonntag: Kochplan & Abfüllen</button>
     <button class="btn" data-a="ics">📅 Erinnerungen in den Kalender</button>
     <p class="small muted">Legt im iPhone-Kalender Termine mit Hinweis an: am Vorabend 19:30 „Auftauen“ (nur bei eingefrorenen Dosen) und um 11:45 „Mittag“ mit der Zubereitung. Am besten an beiden Handys einmal pro Woche antippen.</p></section>`;
