@@ -5,7 +5,7 @@ const NAME2ID = Object.fromEntries(Object.values(ING).map(i => [i.n, i.id]));
 import * as L from './logic.js';
 import * as T from './track.js';
 
-export const APP_VERSION = '17';
+export const APP_VERSION = '18';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 0) => L.fmtNum(v, d);
@@ -54,7 +54,8 @@ async function boot() {
     const m = (mem || []).find(x => x.email.toLowerCase() === email);
     if (!m) { S.loading = false; $app.innerHTML = `<div class="center card"><h2>Kein Zugriff</h2><p>Die Adresse ${esc(email)} ist nicht freigeschaltet.</p><button class="btn" data-a="logout">Abmelden</button></div>`; return; }
     S.person = m.person;
-    await Promise.all([loadProfiles(), loadRatings(), loadPlans(), loadShopping(), loadTracking()]);
+    await Promise.all([loadProfiles(), loadRatings(), loadPlans(), loadShopping(), loadTracking(), loadCalToken()]);
+    for (const off of [0, 1]) { const p = S.plans[weekStartIso(off)]; if (p && p.calV !== CAL_V) savePlan(p, off); }
     subscribe();
   } catch (e) { S.error = e.message || String(e); }
   S.loading = false; render();
@@ -63,6 +64,10 @@ async function boot() {
 async function loadProfiles() {
   const { data } = await S.sb.from('profiles').select('*');
   for (const row of data || []) S.profiles[row.person] = { ...L.DEFAULT_PROFILES[row.person], ...row.data };
+}
+async function loadCalToken() {
+  const { data, error } = await S.sb.from('app_settings').select('value').eq('key', 'cal_token').maybeSingle();
+  S.calToken = !error && data ? data.value : null;
 }
 async function loadRatings() { const { data } = await S.sb.from('ratings').select('*'); S.ratings = data || []; }
 async function loadPlans() {
@@ -284,10 +289,10 @@ function thawHints(plan, today) {
   if (n.length) h += `<div class="card hint">🧊 Deine Dose heute war eingefroren. Noch gefroren? In der Mikrowelle 4–5 Min. auf Auftaustufe, dann normal erwärmen.</div>`;
   return h;
 }
-function icsFor(plan, weekStart) {
+const CAL_V = 1;
+function calEvents(plan, weekStart) {
   const pad = n => String(n).padStart(2, '0');
   const dt = (d, h, m) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(h)}${pad(m)}00`;
-  const escI = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
   const ev = [];
   const lp = L.lunchPlan(plan, tg());
   const mon = new Date(weekStart + 'T12:00');
@@ -300,15 +305,23 @@ function icsFor(plan, weekStart) {
     const frozen = slot.eaters.some(e => e.day === dk && e.freeze);
     if (frozen) {
       const prev = L.addDays(day, -1);
-      ev.push({ s: dt(prev, 19, 30), e: dt(prev, 19, 45), t: `❄️ Auftauen: ${r.fresh ? 'rohes Fleisch' : 'Mittagsdosen'} – ${r.title}`, d: r.fresh ? 'Die Schalen mit dem rohen Fleisch für morgen vom Tiefkühler in den Kühlschrank legen.' : 'Beide Dosen für morgen vom Tiefkühler in den Kühlschrank legen.' });
+      ev.push({ uid: `ep-${weekStart}-${dk}-auftauen@essensplaner`, s: dt(prev, 19, 30), e: dt(prev, 19, 45), t: `❄️ Auftauen: ${r.fresh ? 'rohes Fleisch' : 'Mittagsdosen'} – ${r.title}`, d: r.fresh ? 'Die Schalen mit dem rohen Fleisch für morgen vom Tiefkühler in den Kühlschrank legen.' : 'Beide Dosen für morgen vom Tiefkühler in den Kühlschrank legen.' });
     }
-    ev.push({ s: dt(day, 11, 45), e: dt(day, 12, 0), t: `🍱 Mittag: ${r.title}`, d: (r.finish || '') + (frozen ? ' Falls noch gefroren: zuerst 4–5 Min. Auftaustufe.' : '') });
+    ev.push({ uid: `ep-${weekStart}-${dk}-mittag@essensplaner`, s: dt(day, 11, 45), e: dt(day, 12, 0), t: `🍱 Mittag: ${r.title}`, d: (r.finish || '') + (frozen ? ' Falls noch gefroren: zuerst 4–5 Min. Auftaustufe.' : '') });
   }
+  return ev;
+}
+function icsFor(plan, weekStart) {
+  const pad = n => String(n).padStart(2, '0');
+  const escI = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  const now = new Date();
+  const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T000000Z`;
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Essensplaner//DE', 'CALSCALE:GREGORIAN'];
-  ev.forEach((x, k) => lines.push('BEGIN:VEVENT', `UID:essensplaner-${weekStart}-${k}@rene-halvax-3.github.io`, `DTSTAMP:${dt(new Date(), 0, 0)}Z`, `DTSTART:${x.s}`, `DTEND:${x.e}`, `SUMMARY:${escI(x.t)}`, `DESCRIPTION:${escI(x.d)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escI(x.t)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'));
+  for (const x of calEvents(plan, weekStart)) lines.push('BEGIN:VEVENT', `UID:${x.uid}`, `DTSTAMP:${stamp}`, `DTSTART:${x.s}`, `DTEND:${x.e}`, `SUMMARY:${escI(x.t)}`, `DESCRIPTION:${escI(x.d)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escI(x.t)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
   lines.push('END:VCALENDAR');
   return lines.join('\r\n');
 }
+const calUrl = () => S.calToken ? `webcal://${SUPABASE_URL.replace(/^https?:\/\//, '')}/functions/v1/kalender?k=${S.calToken}` : null;
 async function exportCalendar() {
   const ws = weekStartIso();
   const ics = icsFor(planOf(), ws);
@@ -545,8 +558,11 @@ function viewWeek() {
     })()}
     <p class="small muted">Ihr esst am gleichen Tag das gleiche, immer abwechselnd A-B-A-B. Welches Gericht am Montag startet, wählt die App so, dass möglichst wenig eingefroren werden muss. ❄️ = am Sonntag einfrieren, die App erinnert am Vorabend ans Auftauen. Ziel Mittag: René ${fmt(tgs.rene.meals.lunch.kcal)} kcal, Nadine ${fmt(tgs.nadine.meals.lunch.kcal)} kcal.</p>
     <button class="btn primary" data-a="cook">👨‍🍳 Sonntag: Kochplan & Abfüllen</button>
-    <button class="btn" data-a="ics">📅 Erinnerungen in den Kalender</button>
-    <p class="small muted">Legt im iPhone-Kalender Termine mit Hinweis an: am Vorabend 19:30 „Auftauen“ (nur bei eingefrorenen Dosen) und um 11:45 „Mittag“ mit der Zubereitung. Am besten an beiden Handys einmal pro Woche antippen.</p></section>`;
+    ${calUrl() ? `<a class="btn" href="${esc(calUrl())}">📅 Kalender abonnieren (automatisch)</a>
+    <p class="small muted">Einmal pro Handy antippen und „Abonnieren“ wählen. Danach kommen alle geplanten Wochen automatisch in den iPhone-Kalender: am Vorabend 19:30 „Auftauen“ (nur wenn etwas eingefroren ist) und um 11:45 „Mittag“ mit der Zubereitung.</p>
+    <details data-key="calmanual" ${S.openDetails.has('calmanual') ? 'open' : ''}><summary class="small">Lieber nur diese Woche einmalig eintragen?</summary><button class="btn small" data-a="ics">📅 Diese Woche in den Kalender</button></details>`
+    : `<button class="btn" data-a="ics">📅 Erinnerungen in den Kalender</button>
+    <p class="small muted">Legt im iPhone-Kalender Termine mit Hinweis an (Auftauen am Vorabend 19:30, Mittag 11:45). Für das automatische Kalender-Abo fehlt noch das Datenbank-Update 3.</p>`}</section>`;
 
   // Abendessen
   const dinners = RECIPES.filter(r => r.meal === 'dinner');
@@ -787,6 +803,7 @@ function viewProfile() {
 // ---------------- Speichern ----------------
 async function savePlan(plan, off = S.weekOffset) {
   const ws = weekStartIso(off);
+  try { plan = { ...plan, cal: calEvents(plan, ws), calV: CAL_V }; } catch (_) {}
   S.plans[ws] = plan;
   render();
   const { error } = await S.sb.from('week_plans').upsert({ week_start: ws, data: plan, updated_at: new Date().toISOString() });
