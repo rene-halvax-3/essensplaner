@@ -166,6 +166,9 @@ details.list[open] summary { margin-bottom: 6px; }
 .spinner.inline { width: 22px; height: 22px; border-width: 3px; display: inline-block; margin: 10px; }
 
 .addtools.two { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+.addtools.four { grid-template-columns: repeat(4, 1fr); }
+.item.planned { background: var(--brand-2); border-radius: 10px; padding-left: 8px; }
+.item.planned .btn { margin: 0; white-space: nowrap; }
 .groupsel { margin: 0 0 10px; }
 .shophead { margin: 0 0 2px; font-size: 18px; }
 .item small.shop { color: var(--brand); }

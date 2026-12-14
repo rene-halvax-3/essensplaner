@@ -1,5 +1,5 @@
 // Netz zuerst (damit Updates sofort ankommen), offline aus dem Zwischenspeicher
-const CACHE = 'essensplaner-v18';
+const CACHE = 'essensplaner-v19';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

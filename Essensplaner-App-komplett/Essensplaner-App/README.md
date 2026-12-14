@@ -1,6 +1,6 @@
 # Essensplaner René & Nadine
 
-Aktuelle Version: **18** – Änderungen siehe `VERSIONSVERLAUF.md`.
+Aktuelle Version: **19** – Änderungen siehe `VERSIONSVERLAUF.md`.
 
 Web-App fürs iPhone: Meal Prep fürs Mittagessen (2 Rezepte pro Woche), Abendessen-Vorschläge, Frühstück, Nachspeise, gemeinsame Einkaufsliste nach Packungsgrößen, Kalorienziele je Person und Rezeptbewertungen.
 
