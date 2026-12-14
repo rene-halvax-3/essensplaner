@@ -8,6 +8,12 @@ App-Adresse: https://rene-halvax-3.github.io/essensplaner/Essensplaner-App-kompl
 
 ---
 
+## Version 19 – 14.12.2026
+- **Fertige Rezepte im Tagebuch eintragen:** Bei „+ Eintragen“ gibt es den neuen Knopf „📖 Rezept“ mit allen Gerichten (Frühstück, Meal Prep, Abendessen, Nachspeisen). Rezepte erscheinen auch in der normalen Suche (z. B. „Chili“)
+- Eine Portion ist passend zu deinem Kalorienziel für diese Mahlzeit berechnet, bei Nachspeisen 1 Stück. Menge wählbar: 0,5 / 0,75 / 1 / 1,25 / 1,5 / 2 Portionen
+- **Geplantes Essen im Tagebuch:** Bei Frühstück, Mittag, Abendessen und Nachspeise steht das Gericht laut Wochenplan mit Knopf „✓ Gegessen“ – auch für vergangene Tage. Was schon eingetragen ist, verschwindet dort (gleich wie in „Heute“)
+- **Datenbank:** keine Änderung
+
 ## Version 18 – 14.12.2026
 - **Kalender-Abo (automatisch):** Einmal pro iPhone abonnieren – danach erscheinen alle geplanten Wochen von selbst im iPhone-Kalender, mit Hinweis: am Vorabend 19:30 „Auftauen“ (nur wenn etwas eingefroren ist) und 11:45 „Mittag“ mit Zubereitung. Ändert ihr den Plan, aktualisiert sich der Kalender (iPhone holt stündlich)
 - Neuer Knopf im Reiter Woche: „📅 Kalender abonnieren (automatisch)“; das einmalige Eintragen einer Woche gibt es weiterhin
