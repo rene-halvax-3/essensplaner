@@ -8,6 +8,12 @@ App-Adresse: https://rene-halvax-3.github.io/essensplaner/Essensplaner-App-kompl
 
 ---
 
+## Version 18 – 14.12.2026
+- **Kalender-Abo (automatisch):** Einmal pro iPhone abonnieren – danach erscheinen alle geplanten Wochen von selbst im iPhone-Kalender, mit Hinweis: am Vorabend 19:30 „Auftauen“ (nur wenn etwas eingefroren ist) und 11:45 „Mittag“ mit Zubereitung. Ändert ihr den Plan, aktualisiert sich der Kalender (iPhone holt stündlich)
+- Neuer Knopf im Reiter Woche: „📅 Kalender abonnieren (automatisch)“; das einmalige Eintragen einer Woche gibt es weiterhin
+- **Datenbank:** `supabase/update-3-kalender.sql` einmal ausführen
+- **Supabase einmalig:** Edge Function „kalender“ anlegen (Code: `supabase/functions/kalender/index.ts`), JWT-Prüfung aus – Anleitung siehe „Essensplaner-Kalender-Einrichtung.md“
+
 ## Version 17 – 14.12.2026
 - **Immer abwechselnd A-B-A-B** (Mo, Mi, Fr das eine Gericht, Di, Do das andere), für beide gleich
 - Die App wählt nur noch, welches der beiden Gerichte am Montag beginnt – so, dass möglichst wenig eingefroren werden muss (Gerichte mit rohem Fleisch kommen eher auf Di/Do)
