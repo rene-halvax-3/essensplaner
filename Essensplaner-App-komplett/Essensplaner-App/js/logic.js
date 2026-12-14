@@ -150,11 +150,34 @@ export function amountLabel(id, amount) {
 }
 
 // ---------- Wochenplan: Mittag ----------
-export function lunchContainers(days) {
+// Tage auf Gericht A und B verteilen: möglichst wenig einfrieren, dann möglichst abwechseln.
+// Beide essen am gleichen Tag das gleiche.
+export function bestSchedule(rA, rB, days) {
+  if (!rB) return Array.from({ length: days }, () => 'A');
+  if (!rA) return Array.from({ length: days }, () => 'B');
+  const shelf = { A: rA.shelf || 4, B: rB.shelf || 4 };
+  // rohes Fleisch einfrieren vermeiden wir noch stärker als fertige Dosen
+  const cost = { A: rA.fresh ? 150 : 100, B: rB.fresh ? 150 : 100 };
+  const minEach = days >= 4 ? 2 : 1;
+  let best = null;
+  for (let m = 0; m < (1 << days); m++) {
+    const sch = Array.from({ length: days }, (_, d) => (m >> d) & 1 ? 'B' : 'A');
+    const nA = sch.filter(x => x === 'A').length, nB = days - nA;
+    if (nA < minEach || nB < minEach) continue;
+    const freezes = sch.reduce((t, sl, d) => t + (d + 1 > shelf[sl] ? cost[sl] : 0), 0);
+    const repeats = sch.reduce((t, sl, d) => t + (d > 0 && sch[d - 1] === sl ? 1 : 0), 0);
+    const score = freezes + repeats * 2 + (nA < nB ? 1 : 0) + (sch[0] === 'A' ? 0 : 0.5);
+    if (!best || score < best.score) best = { sch, score, freezes };
+  }
+  return best.sch;
+}
+
+export function lunchContainers(days, sched) {
   const out = [];
   for (let d = 0; d < days; d++) {
-    out.push({ day: DAYS[d][0], idx: d + 1, person: 'rene', slot: d % 2 === 0 ? 'A' : 'B' });
-    out.push({ day: DAYS[d][0], idx: d + 1, person: 'nadine', slot: d % 2 === 0 ? 'B' : 'A' });
+    const slot = sched ? sched[d] : (d % 2 === 0 ? 'A' : 'B');
+    out.push({ day: DAYS[d][0], idx: d + 1, person: 'rene', slot });
+    out.push({ day: DAYS[d][0], idx: d + 1, person: 'nadine', slot });
   }
   return out;
 }
@@ -185,7 +208,8 @@ export function scaleForEaters(recipe, eaters, tg, mealKey, roundMain = true) {
 
 export function lunchPlan(plan, tg) {
   const days = plan.days || 5;
-  const conts = lunchContainers(days);
+  const sched = bestSchedule(recipeById(plan.lunch?.A), recipeById(plan.lunch?.B), days);
+  const conts = lunchContainers(days, sched);
   const res = {};
   for (const slot of ['A', 'B']) {
     const r = recipeById(plan.lunch?.[slot]);
@@ -194,6 +218,21 @@ export function lunchPlan(plan, tg) {
     res[slot] = scaleForEaters(r, eaters, tg, 'lunch', true);
   }
   return res;
+}
+
+// Inhalt der Extra-Schalen je Dose (share = Anteil der Person am Topf)
+export function partContents(recipe, scale, share) {
+  return (recipe.parts || []).map(p => {
+    const items = p.ings.map(id => {
+      const base = recipe.ing.find(x => x[0] === id);
+      const amt = base ? base[1] * scale * share : 0;
+      const i = ING[id];
+      const grams = amt * i.w;
+      return { id, name: i.n, grams, label: ['g', 'ml'].includes(i.u) ? `${fmtNum(Math.round(grams / 5) * 5)} g` : amountLabel(id, amt) };
+    });
+    const grams = items.reduce((t, x) => t + x.grams, 0);
+    return { ...p, items, grams: Math.round(grams / 5) * 5 };
+  });
 }
 
 export function scaledIngredients(recipe, scale) {
@@ -304,6 +343,9 @@ export function propose({ ratings = [], previous = [], days = 5, rnd = Math.rand
   const desserts = RECIPES.filter(r => r.meal === 'dessert' && ok(r) && r.id !== previous[0]?.dessert);
   const dessert = keep.dessert || pickWeighted(desserts.map(r => ({ item: r, w: Math.pow(avgRating(ratings, r.id).avg, 2) })), rnd)?.id;
 
+  // Gericht A wird an mehr Tagen gegessen (Mo, Mi, Fr) – dafür das länger haltbare bzw. einfrierbare nehmen
+  const keepScore = r => (r.shelf || 4) + (r.freeze ? 1 : 0) - (r.fresh ? 1 : 0);
+  if (!keep.A && !keep.B && keepScore(B) > keepScore(A)) [A, B] = [B, A];
   return {
     days,
     lunch: { A: A.id, B: B.id },

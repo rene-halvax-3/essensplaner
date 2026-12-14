@@ -1,12 +1,65 @@
 # Essensplaner – Versionsverlauf
 
-Jede Version wird als komplettes Paket geliefert (`Essensplaner-App-komplett-vX.zip`).
-Einspielen: ZIP entpacken → darin den Ordner **„Essensplaner-App-komplett“** (ohne Versionsnummer) auf die Startseite des GitHub-Repositorys ziehen → „Commit changes“ (Text z. B. „Version 6“).
+Jede Version wird als komplettes Paket geliefert – Dateiname immer gleich: `Essensplaner-App-komplett.zip` (die Versionsnummer steht hier und in der App unter „Ziele“).
+Einspielen: alte ZIP/Ordner im Download-Ordner löschen → ZIP entpacken → den Ordner **„Essensplaner-App-komplett“** auf die Startseite des GitHub-Repositorys ziehen → „Commit changes“ (Text z. B. „Version 6“).
 Datenbank-Updates (SQL) stehen bei der jeweiligen Version und müssen **nur einmal** im Supabase SQL Editor ausgeführt werden.
 
 App-Adresse: https://rene-halvax-3.github.io/essensplaner/Essensplaner-App-komplett/Essensplaner-App/
 
 ---
+
+## Version 16 – 13.12.2026
+- „Vorrat prüfen“ in der Einkaufsliste bleibt beim Abhaken offen (vorher klappte es nach jedem Haken zu). Gleiches gilt für die aufgeklappten Zutaten im Kochplan
+- Zur Erinnerung (seit Version 15): „Einkaufsliste erzeugen“ ersetzt alle Plan-Einträge der alten Woche (Meal Prep, Abendessen, Frühstück, Nachspeise) – nur eure eigenen Einträge bleiben stehen
+- **Datenbank:** keine Änderung
+
+## Version 15 – 13.12.2026
+- **Fehler behoben: doppelte Einträge in der Einkaufsliste.** Ursache: Wurde die Liste für zwei verschiedene Wochen erzeugt (z. B. Samstag „Diese Woche“, Sonntag „Nächste Woche“), blieben beide Listen stehen und Zutaten erschienen doppelt. Jetzt ersetzt „Einkaufsliste erzeugen“ **alle** bisherigen Plan-Einträge, egal welcher Woche; eigene Einträge bleiben
+- Sicherheitsnetz: identische Plan-Einträge werden beim Laden automatisch zusammengeführt
+- Einkauf zeigt, für welche Woche die Einträge sind, und dass die Mengen die **Gesamtmenge für beide** sind; bei Einträgen aus mehreren Wochen erscheint ein Knopf „Ältere Wochen entfernen“
+- In „Alle“ steht jede Zutat nur noch **einmal**: Wird sie in mehreren Listen gebraucht (z. B. Zwiebel für Meal Prep und Abendessen), stehen die Mengen je Liste in derselben Zeile – ein Haken hakt alles ab
+- Rezeptansicht: Hinweis, dass dort das Grundrezept steht – die echte Wochenmenge steht im Kochplan und in der Einkaufsliste
+- **Datenbank:** keine Änderung
+
+## Version 14 – 13.12.2026
+- **Timer in der App:** Jede Zeitangabe in einem Schritt („22 Min.“, „12–14 Min.“) hat einen orangen ⏱-Knopf – im Sonntags-Kochplan, in allen Rezepten (auch Abendessen und Nachspeisen) und bei der Zubereitung am Tag in „Heute“ (z. B. Huhn in den Airfryer)
+- Mehrere Timer gleichzeitig, unten als Leiste mit Restzeit, „+1“ Minute und ✕
+- Wenn ein Timer abläuft: Ton (und Vibration, wo das Handy es kann) plus blinkender Hinweis
+- Timer laufen weiter, wenn man die App schließt und wieder öffnet. Hinweis: Bei gesperrtem iPhone kann die App keinen Ton ausgeben – dafür den Airfryer-/iPhone-Timer nutzen
+- Meldungen erscheinen jetzt oben, damit sie die Timer nicht verdecken
+- **Datenbank:** keine Änderung
+
+## Version 13 – 13.12.2026
+- **Sonntags-Ablauf zum Abarbeiten:** Der Kochplan ist jetzt eine durchnummerierte Liste von oben nach unten
+  1. „Zuerst starten – läuft nebenbei“: alles mit Wartezeit aus beiden Gerichten (Ofen, Ofengemüse, Reis, Quinoa, Bulgur, Nudelwasser, Airfryer, Schmoren), das Längste zuerst. Reis für beide Gerichte wird zusammengefasst, mit Gesamtmenge
+  2. Dann die Arbeitsschritte des länger dauernden Gerichts, danach die des zweiten
+  3. Abfüllen je Gericht
+- Brauchen beide Gerichte den Ofen, gibt es nur einen Vorheiz-Schritt mit der niedrigeren Temperatur plus Hinweis
+- Alle 28 Meal-Prep-Rezepte umgeschrieben: Wartezeiten zuerst, „Timer stellen“-Hinweise, „während … läuft“
+- Auch in der Rezeptansicht steht „Zuerst starten“ vor den übrigen Schritten
+- Zutaten im Kochplan zum Aufklappen, damit der Ablauf übersichtlich bleibt
+- **Datenbank:** keine Änderung
+
+## Version 12 – 13.12.2026
+- **Möglichst wenig einfrieren:** Die App verteilt die Wochentage automatisch so auf Gericht A und B, dass am wenigsten in den Tiefkühler muss (kleines Gefrierfach). Gerichte mit rohem Fleisch (z. B. Hähnchen-Bowl) kommen an den ersten Tagen dran, damit das Fleisch frisch bleibt. Erst danach zählt das Abwechseln
+- Beispiel: Hähnchen-Bowl + Chili → Mo, Di Bowl; Mi, Do, Fr Chili → nur die Freitags-Dosen vom Chili werden eingefroren
+- Im Wochenplan steht, wie viele Dosen eingefroren werden, plus Tipp, wenn mit „Mo–Do“ gar nichts eingefroren werden müsste
+- **Datenbank:** keine Änderung
+
+## Version 11 – 13.12.2026
+- **Einfrier-Übersicht** ganz oben im Sonntags-Kochplan: welche Schalen (Tag, Person, Gericht, Gewicht) in den Tiefkühler kommen – bei Gerichten mit rohem Fleisch nur die Fleischschale
+- Hinweis: Dips/Joghurt/Skyr nicht einfrieren, für Freitag am Donnerstagabend frisch anrühren
+- Regel sichtbar erklärt: Esstag (Mo = 1 … Fr = 5) größer als Haltbarkeit des Rezepts → einfrieren; im Rezept steht „hält X Tage im Kühlschrank“
+- **Datenbank:** keine Änderung
+
+## Version 10 – 13.12.2026
+- **Gleicher Rhythmus:** René und Nadine essen am gleichen Tag das gleiche Gericht (Mo A, Di B, Mi A, Do B, Fr A). Das länger haltbare bzw. einfrierbare Gericht wird automatisch zu A
+- **Abfüllen mit getrennten Schalen:** Pro Dose stehen eigene Gewichte für Hauptdose, rohes Fleisch (z. B. mariniertes Huhn für den Airfryer), Backfisch aus der Packung und kleine Extra-Dosen (Tzatziki, Skyr, Dips). Das eingegebene Topfgewicht gilt nur fürs Hauptgericht
+- „Heute“ zeigt dieselben Gewichte für die eigene Dose
+- **Auftau-Hinweise:** „Heute“ erinnert am Vortag: „Heute Abend Dosen für morgen in den Kühlschrank legen“
+- **Kalender-Erinnerungen:** Knopf im Reiter Woche legt Termine mit Hinweis im iPhone-Kalender an (19:30 am Vorabend „Auftauen“, 11:45 „Mittag“ mit Zubereitung) – an beiden Handys einmal pro Woche antippen
+- Am Sonntag öffnet „Woche“ automatisch die nächste Woche
+- **Datenbank:** keine Änderung
 
 ## Version 9 – 12.12.2026
 - **8 neue Abendessen:** Airfryer-Hähnchenspieße mit Tzatziki, Lachs-Poke-Bowl, Burger-Bowl mit Airfryer-Erdäpfeln, Gebratener Reis mit Huhn & Ei, Ofen-Süßkartoffel mit Bohnen & Hüttenkäse, Putensteak mit Gurkensalat, Garnelen-Zucchini-Pasta, Kichererbsen-Salat mit Feta & Ei
