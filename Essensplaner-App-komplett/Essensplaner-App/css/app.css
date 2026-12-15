@@ -194,3 +194,14 @@ details.list[open] summary { margin-bottom: 6px; }
 .tchip button { border: 0; background: rgba(255,255,255,.15); color: inherit; font: inherit; font-size: 13px; border-radius: 8px; padding: 4px 8px; }
 .tchip.ring { background: var(--accent); color: #fff; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { transform: scale(1.03); } }
+.scanbox { position: relative; overflow: hidden; border-radius: 14px; }
+.scanbox .scanvideo { display: block; border-radius: 0; }
+.scanframe { position: absolute; left: 7.5%; right: 7.5%; top: 22.5%; bottom: 22.5%; border: 3px solid rgba(255,255,255,.95); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; }
+.scanframe::after { content: ''; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: rgba(242,158,61,.9); }
+label.btn { display: block; text-align: center; }
+.units button small { opacity: .7; font-size: 11px; }
+.row.wrap { flex-wrap: wrap; gap: 6px; }
+.edithint { font-size: 13px; opacity: .45; }
+.mealrow { display: flex; align-items: center; gap: 6px; }
+.mealrow .rcard { margin-bottom: 8px; }
+.gin { width: 72px; padding: 6px 8px; text-align: right; }
