@@ -5,7 +5,7 @@ const NAME2ID = Object.fromEntries(Object.values(ING).map(i => [i.n, i.id]));
 import * as L from './logic.js';
 import * as T from './track.js';
 
-export const APP_VERSION = '20';
+export const APP_VERSION = '21';
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (v, d = 0) => L.fmtNum(v, d);
@@ -13,7 +13,7 @@ const fmt = (v, d = 0) => L.fmtNum(v, d);
 const S = {
   sb: null, session: null, person: null, viewAs: null,
   profiles: { ...L.DEFAULT_PROFILES }, ratings: [], plans: {}, shopping: [],
-  tab: 'heute', openDetails: new Set(), shopFilter: 'alle', weekOffset: new Date().getDay() === 0 ? 1 : 0, diaryDate: null, foods: [], log: [], recent: [], weights: [], add: null, trackMissing: false, filter: 'lunch', search: '', modal: null, cookSlot: null, loading: true, error: null,
+  tab: 'heute', openDetails: new Set(), shopFilter: 'alle', weekOffset: new Date().getDay() === 0 ? 1 : 0, diaryDate: null, foods: [], log: [], recent: [], weights: [], meals: [], mealsMissing: false, mealDraft: null, add: null, trackMissing: false, filter: 'lunch', search: '', modal: null, cookSlot: null, loading: true, error: null,
 };
 
 const tg = () => ({ rene: L.targets(S.profiles.rene), nadine: L.targets(S.profiles.nadine) });
@@ -54,7 +54,7 @@ async function boot() {
     const m = (mem || []).find(x => x.email.toLowerCase() === email);
     if (!m) { S.loading = false; $app.innerHTML = `<div class="center card"><h2>Kein Zugriff</h2><p>Die Adresse ${esc(email)} ist nicht freigeschaltet.</p><button class="btn" data-a="logout">Abmelden</button></div>`; return; }
     S.person = m.person;
-    await Promise.all([loadProfiles(), loadRatings(), loadPlans(), loadShopping(), loadTracking(), loadCalToken()]);
+    await Promise.all([loadProfiles(), loadRatings(), loadPlans(), loadShopping(), loadTracking(), loadCalToken(), loadMeals()]);
     for (const off of [0, 1]) { const p = S.plans[weekStartIso(off)]; if (p && p.calV !== CAL_V) savePlan(p, off); }
     subscribe();
   } catch (e) { S.error = e.message || String(e); }
@@ -68,6 +68,10 @@ async function loadProfiles() {
 async function loadCalToken() {
   const { data, error } = await S.sb.from('app_settings').select('value').eq('key', 'cal_token').maybeSingle();
   S.calToken = !error && data ? data.value : null;
+}
+async function loadMeals() {
+  const { data, error } = await S.sb.from('meals').select('*').order('name');
+  S.mealsMissing = !!error; S.meals = error ? [] : (data || []);
 }
 async function loadRatings() { const { data } = await S.sb.from('ratings').select('*'); S.ratings = data || []; }
 async function loadPlans() {
@@ -393,10 +397,19 @@ function plannedFor(p, iso) {
   if (ds) add(ds, 'snack', ds.title + ' (1 Stück)', L.perPortion(ds));
   return out;
 }
-const foodNut = (f, amt) => f.recipe
+const foodNut = (f, amt) => f.portion
   ? { kcal: Math.round(f.portion.kcal * amt), protein: Math.round(f.portion.protein * amt * 10) / 10, carbs: Math.round(f.portion.carbs * amt * 10) / 10, fat: Math.round(f.portion.fat * amt * 10) / 10 }
   : T.nutFor(f, amt);
-const portLabel = (a, f) => { const st = L.recipeById(f.recipe)?.meal === 'dessert'; return a === 0.5 ? (st ? '½ Stück' : '½ Portion') : a === 1 ? (st ? '1 Stück' : '1 Portion') : `${fmt(a, 2)} ${st ? 'Stück' : 'Portionen'}`; };
+const portLabel = (a, f) => { const st = f.recipe && L.recipeById(f.recipe)?.meal === 'dessert'; return a === 0.5 ? (st ? '½ Stück' : '½ Portion') : a === 1 ? (st ? '1 Stück' : '1 Portion') : `${fmt(a, 2)} ${st ? 'Stück' : 'Portionen'}`; };
+
+// ---- Eigene Gerichte ----
+const mealTotal = m => (m.items || []).reduce((a, i) => ({ kcal: a.kcal + (+i.kcal || 0), protein: a.protein + (+i.protein || 0), carbs: a.carbs + (+i.carbs || 0), fat: a.fat + (+i.fat || 0) }), { kcal: 0, protein: 0, carbs: 0, fat: 0 });
+function mealFood(m) {
+  const t = mealTotal(m), n = +m.portions || 1;
+  const portion = { kcal: Math.round(t.kcal / n), protein: Math.round(t.protein / n * 10) / 10, carbs: Math.round(t.carbs / n * 10) / 10, fat: Math.round(t.fat / n * 10) / 10 };
+  return { key: 'meal:' + m.id, mealId: m.id, name: m.name, brand: `Eigenes Gericht · ${L.personName(m.person)}`, portion, portionLabel: n > 1 ? `1 Portion (Gericht ergibt ${fmt(n, 1)})` : '1 Portion = das ganze Gericht', meal: null, planRef: null, source: 'gericht', per100: portion };
+}
+const myMealsFirst = () => [...S.meals].sort((a, b) => (a.person === me() ? 0 : 1) - (b.person === me() ? 0 : 1) || a.name.localeCompare(b.name));
 
 // ---- Tagebuch ----
 function viewDiary() {
@@ -415,10 +428,11 @@ function viewDiary() {
     const s = sumLog(items);
     const open = planned.map((f, i) => [f, i]).filter(([f]) => f.meal === m && !list.some(e => e.ref === f.planRef));
     html += `<section class="card list"><div class="row between"><h4>${label}</h4><small class="muted">${fmt(s.kcal)} kcal · ${fmt(s.protein)} g E</small></div>
-      ${items.map(e => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><button class="icon del" data-a="dellog" data-v="${e.id}">🗑</button></div>`).join('')}
+      ${items.map(e => `<div class="item" data-a="editlog" data-v="${e.id}"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><span class="edithint">✏️</span><button class="icon del" data-a="dellog" data-v="${e.id}">🗑</button></div>`).join('')}
       ${open.map(([f, i]) => `<div class="item planned"><span class="grow">📅 ${esc(f.name)}<small>geplant · ${fmt(f.portion.kcal)} kcal · ${fmt(f.portion.protein)} g Eiweiß</small></span><button class="btn small primary" data-a="eatplanned" data-v="${i}">✓ Gegessen</button></div>`).join('')}
-      <button class="btn small ghost" data-a="addfood" data-v="${m}">+ Eintragen</button></section>`;
+      <div class="row wrap"><button class="btn small ghost" data-a="addfood" data-v="${m}">+ Eintragen</button>${items.length >= 2 && !S.mealsMissing ? `<button class="btn small ghost" data-a="saveasmeal" data-v="${m}">💾 Als Gericht speichern</button>` : ''}</div></section>`;
   }
+  html += `<p class="small muted center-t">Tipp: Einen Eintrag antippen, um die Menge zu ändern.</p>`;
   html += weightCard(p);
   return html;
 }
@@ -449,40 +463,48 @@ function addModal() {
   const A = S.add;
   const mealSel = `<select id="addmeal">${MEALS.map(([k, n]) => `<option value="${k}" ${A.meal === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   const head = t => `<div class="mhead"><h2>${t}</h2><button class="icon" data-a="closeadd">✕</button></div>`;
-  if (A.step === 'scan') return head('Barcode scannen') + `<video id="scanvideo" playsinline muted autoplay class="scanvideo"></video>
-    <p class="small muted" id="scanmsg">Barcode in den Rahmen halten …</p>
+  if (A.step === 'scan') return head('Barcode scannen') + `<div class="scanbox"><video id="scanvideo" playsinline muted autoplay class="scanvideo"></video><div class="scanframe"></div></div>
+    <p class="small muted" id="scanmsg">Kamera wird gestartet …</p>
+    <div class="addtools two"><label class="btn">📸 Foto vom Barcode<input type="file" accept="image/*" capture="environment" id="scanphoto" hidden></label><button class="btn" data-a="torch" id="torchbtn" hidden>🔦 Licht</button></div>
     <form id="barcodeform" class="addrow w2"><input name="code" inputmode="numeric" placeholder="oder Nummer eintippen"><button class="btn primary" type="submit">Suchen</button></form>
+    <p class="small muted">Klappt das Live-Scannen nicht: „Foto vom Barcode“ – das iPhone stellt dabei scharf, das funktioniert fast immer.</p>
     <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
-  if (A.step === 'amount' && A.food.recipe) {
+  if (A.step === 'amount' && A.food.portion) {
     const f = A.food; const a = A.grams;
     return head('Menge') + `<h3>${esc(f.name)}</h3><p class="small muted">${esc(f.portionLabel)}: ${fmt(f.portion.kcal)} kcal, ${fmt(f.portion.protein)} g Eiweiß, ${fmt(f.portion.carbs)} g KH, ${fmt(f.portion.fat)} g Fett</p>
-      <form id="amountform"><label>Menge in ${L.recipeById(f.recipe)?.meal === 'dessert' ? 'Stück' : 'Portionen'}<input id="grams" name="grams" type="number" step="0.25" min="0.25" inputmode="decimal" value="${a}" required></label>
+      <form id="amountform"><label>Menge in ${f.recipe && L.recipeById(f.recipe)?.meal === 'dessert' ? 'Stück' : 'Portionen'}<input id="grams" name="grams" type="number" step="0.25" min="0.25" inputmode="decimal" value="${a}" required></label>
       <div class="chips">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(v => `<button type="button" class="chipbtn" data-a="setgrams" data-v="${v}">${String(v).replace('.', ',')}</button>`).join('')}</div>
       <p class="nut" id="amountnut">${nutLine(foodNut(f, a))}</p>
-      <label>Mahlzeit${mealSel}</label>
-      <button class="btn primary" type="submit">Eintragen</button></form>
+      ${A.mode === 'meal' ? '' : `<label>Mahlzeit${mealSel}</label>`}
+      <button class="btn primary" type="submit">${A.mode === 'meal' ? 'Zum Gericht hinzufügen' : 'Eintragen'}</button></form>
       <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
   }
   if (A.step === 'recipes') {
     const order = { breakfast: ['breakfast'], lunch: ['lunch', 'dinner'], dinner: ['dinner', 'lunch'], snack: ['dessert'] }[A.meal] || ['lunch', 'dinner'];
     const groups = [...order, ...['breakfast', 'lunch', 'dinner', 'dessert'].filter(k => !order.includes(k))];
     A.recipes = []; let h = '';
+    if (S.mealsMissing) h += `<p class="note small">Eigene Gerichte: Dafür einmal das Datenbank-Update 4 in Supabase ausführen.</p>`;
+    else {
+      h += `<h4>Meine Gerichte</h4>${A.mode === 'meal' ? '' : `<button class="btn small" data-a="mealnew">＋ Eigenes Gericht anlegen</button>`}`;
+      for (const m of myMealsFirst()) { const f = mealFood(m); h += `<div class="mealrow">${recipeRow(f, A.recipes.length)}${A.mode === 'meal' ? '' : `<button class="icon" data-a="mealedit" data-v="${m.id}" title="Bearbeiten">✏️</button>`}</div>`; A.recipes.push(f); }
+      if (!S.meals.length) h += `<p class="small muted">Noch keine. Leg z. B. euer Frühstück einmal an – oder im Tagebuch bei einer Mahlzeit „💾 Als Gericht speichern“.</p>`;
+    }
     for (const k of groups) {
       h += `<h4>${esc(MEAL_LABEL[k])}</h4>`;
       for (const r of RECIPES.filter(r => r.meal === k)) { const f = recipeFood(r, me()); h += recipeRow(f, A.recipes.length); A.recipes.push(f); }
     }
-    return head('Rezept wählen') + `<p class="small muted">Portion = passend zu deinem Kalorienziel für diese Mahlzeit, bei Nachspeisen 1 Stück.</p>${h}<button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
+    return head('Gericht wählen') + `<p class="small muted">Bei unseren Rezepten ist 1 Portion passend zu deinem Kalorienziel für diese Mahlzeit berechnet, bei Nachspeisen 1 Stück.</p>${h}<button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
   }
   if (A.step === 'amount') {
-    const f = A.food; const g = A.grams;
-    const n = T.nutFor(f, g);
-    const unitBtn = f.unit && !['g', 'ml', 'EL', 'TL', 'Prise'].includes(f.unit) ? `<button type="button" class="chipbtn" data-a="setgrams" data-v="${f.unitW}">1 ${esc(f.unit)} (${f.unitW} g)</button>` : '';
+    const f = A.food; const units = T.unitsFor(f); const u = A.unit != null ? units[A.unit] : null;
+    const n = T.nutFor(f, amountGrams());
     return head('Menge') + `<h3>${esc(f.name)}</h3><p class="small muted">${esc(f.brand || '')} · je 100 g: ${fmt(f.per100.kcal)} kcal, ${fmt(f.per100.protein, 1)} g Eiweiß, ${fmt(f.per100.carbs, 1)} g KH, ${fmt(f.per100.fat, 1)} g Fett</p>
-      <form id="amountform"><label>Menge in Gramm<input id="grams" name="grams" type="number" inputmode="decimal" value="${g}" required></label>
-      <div class="chips">${f.serving ? `<button type="button" class="chipbtn" data-a="setgrams" data-v="${f.serving}">${esc(f.servingLabel || '1 Portion')} (${fmt(f.serving)} g)</button>` : ''}${unitBtn}${[50, 100, 150, 200, 250].map(v => `<button type="button" class="chipbtn" data-a="setgrams" data-v="${v}">${v} g</button>`).join('')}</div>
-      <p class="nut" id="amountnut">${nutLine(n)}</p>
-      <label>Mahlzeit${mealSel}</label>
-      <button class="btn primary" type="submit">Eintragen</button></form>
+      ${units.length ? `<div class="chips wrap units"><button type="button" class="${u ? '' : 'on'}" data-a="setunit" data-v="">Gramm</button>${units.map(([l, w], i) => `<button type="button" class="${A.unit === i ? 'on' : ''}" data-a="setunit" data-v="${i}">${esc(l)} <small>${fmt(w)} g</small></button>`).join('')}</div>` : ''}
+      <form id="amountform"><label>${u ? `Anzahl (${esc(u[0])}, je ${fmt(u[1])} g)` : 'Menge in Gramm'}<input id="grams" name="grams" type="number" step="${u ? '0.5' : '1'}" inputmode="decimal" value="${A.qty}" required></label>
+      <div class="chips">${(u ? [0.5, 1, 2, 3, 4, 5, 6] : [50, 100, 150, 200, 250]).map(v => `<button type="button" class="chipbtn" data-a="setgrams" data-v="${v}">${u ? String(v).replace('.', ',') : v + ' g'}</button>`).join('')}</div>
+      <p class="nut" id="amountnut">${u ? `= ${fmt(amountGrams())} g · ` : ''}${nutLine(n)}</p>
+      ${A.mode === 'meal' ? '' : `<label>Mahlzeit${mealSel}</label>`}
+      <button class="btn primary" type="submit">${A.mode === 'meal' ? 'Zum Gericht hinzufügen' : 'Eintragen'}</button></form>
       <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
   }
   if (A.step === 'custom') return head('Eigenes Lebensmittel') + `<p class="small muted">Werte von der Packung (je 100 g) abschreiben. Es wird gespeichert und ist beim nächsten Mal in der Suche – auch für ${S.person === 'rene' ? 'Nadine' : 'René'}.</p>
@@ -498,8 +520,8 @@ function addModal() {
       <label class="span2">Was?<input name="name" required placeholder="z. B. Kaffee mit Milch" value="${esc(A.query || '')}"></label>
       <label>kcal<input name="kcal" type="number" inputmode="decimal" required></label><label>Eiweiß g<input name="protein" type="number" step="any" inputmode="decimal" value="0"></label>
       <label>Kohlenhydrate g<input name="carbs" type="number" step="any" inputmode="decimal" value="0"></label><label>Fett g<input name="fat" type="number" step="any" inputmode="decimal" value="0"></label>
-      <label class="span2">Mahlzeit${mealSel}</label>
-      <button class="btn primary span2" type="submit">Eintragen</button></form>
+      ${A.mode === 'meal' ? '' : `<label class="span2">Mahlzeit${mealSel}</label>`}
+      <button class="btn primary span2" type="submit">${A.mode === 'meal' ? 'Zum Gericht hinzufügen' : 'Eintragen'}</button></form>
       <button class="btn ghost" data-a="addstep" data-v="search">Zurück</button>`;
   // Suche
   if (A.mode === 'assign') return head('Unser Produkt') + `<p class="small">Für <b>${esc(ING[A.ingId].n)}</b>: Packung im Regal scannen oder suchen. Danach steht das Produkt in jeder Einkaufsliste dabei.</p>
@@ -507,9 +529,10 @@ function addModal() {
     <div class="addtools two"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="custom">✏️ Von Hand</button></div>
     <input id="foodsearch" class="search" placeholder="Produkt suchen, z. B. Milsani Skyr …" value="${esc(A.query || '')}" autocomplete="off">
     <div id="foodresults">${foodResults()}</div>`;
-  return head('Eintragen') + `<div class="addtools four"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="recipes">📖 Rezept</button><button class="btn" data-a="addstep" data-v="custom">✏️ Neu</button><button class="btn" data-a="addstep" data-v="quick">⚡ kcal</button></div>
+  return head(A.mode === 'meal' ? 'Zutat zum Gericht' : 'Eintragen') + `<div class="addtools four"><button class="btn" data-a="addstep" data-v="scan">📷 Scannen</button><button class="btn" data-a="addstep" data-v="recipes">📖 Gerichte</button><button class="btn" data-a="addstep" data-v="custom">✏️ Neu</button><button class="btn" data-a="addstep" data-v="quick">⚡ kcal</button></div>
     <input id="foodsearch" class="search" placeholder="Eintippen, z. B. Chili, Laugenstriezel, Skyr …" value="${esc(A.query || '')}" autocomplete="off">
-    <div id="foodresults">${foodResults()}</div>`;
+    <div id="foodresults">${foodResults()}</div>
+    <button class="btn primary" data-a="${A.mode === 'meal' ? 'mealback' : 'closeadd'}">${A.mode === 'meal' ? '← Zurück zum Gericht' : '✓ Fertig'}</button>`;
 }
 
 const recipeRow = (f, i, src = 'rezept') => `<button class="card rcard" data-a="pickfood" data-src="${src}" data-v="${i}"><div class="grow"><b>${esc(f.name)}</b><br><small class="muted">📖 ${esc(f.brand)}</small></div><div class="rnut"><b>${fmt(f.portion.kcal)}</b><small>kcal/Portion</small><b>${fmt(f.portion.protein)} g</b><small>Eiweiß</small></div></button>`;
@@ -521,13 +544,14 @@ function foodResults() {
     const seen = new Set(); const rec = [];
     for (const e of [...S.log].reverse()) { if (e.person !== me() || seen.has(e.name) || (e.ref || '').startsWith('plan:')) continue; seen.add(e.name); rec.push(e); if (rec.length >= 12) break; }
     A.recentList = rec;
-    A.planned = A.mode === 'assign' ? [] : plannedFor(me(), diaryIso()).filter(f => !dayLog(me(), diaryIso()).some(e => e.ref === f.planRef));
+    A.planned = A.mode ? [] : plannedFor(me(), diaryIso()).filter(f => !dayLog(me(), diaryIso()).some(e => e.ref === f.planRef));
+    A.added = A.added || {};
     const plannedHtml = A.planned.length ? `<h4>Laut Plan für diesen Tag</h4>${A.planned.map((f, i) => recipeRow(f, i, 'plan')).join('')}` : '';
-    return plannedHtml + (rec.length ? `<h4>Zuletzt gegessen</h4>${rec.map((e, i) => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span><button class="btn small primary" data-a="readd" data-v="${i}">+</button></div>`).join('')}` : '<p class="small muted center-t">Tipp: Barcode scannen geht am schnellsten. Fertige Gerichte findest du unter „📖 Rezept“.</p>');
+    return plannedHtml + (rec.length ? `<h4>Zuletzt gegessen</h4>${rec.map((e, i) => `<div class="item"><span class="grow">${esc(e.name)}<small>${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß</small></span>${A.added[i] ? `<button class="btn small done-btn" data-a="readd" data-v="${i}">✓ ${A.added[i] > 1 ? A.added[i] + '×' : ''}</button>` : `<button class="btn small primary" data-a="readd" data-v="${i}">+</button>`}</div>`).join('')}` : '<p class="small muted center-t">Tipp: Barcode scannen geht am schnellsten. Fertige und eigene Gerichte findest du unter „📖 Gerichte“.</p>');
   }
   A.local = T.searchLocal(A.query, S.foods.filter(f => !String(f.source || '').startsWith('zutat:')));
   const words = A.query.trim().toLowerCase().split(/\s+/);
-  A.recipes = A.mode === 'assign' ? [] : RECIPES.filter(r => words.every(w => r.title.toLowerCase().includes(w))).slice(0, 12).map(r => recipeFood(r, me()));
+  A.recipes = A.mode === 'assign' ? [] : [...S.meals.filter(m => words.every(w => m.name.toLowerCase().includes(w))).map(mealFood), ...RECIPES.filter(r => words.every(w => r.title.toLowerCase().includes(w))).slice(0, 12).map(r => recipeFood(r, me()))];
   return `${A.recipes.map((f, i) => recipeRow(f, i)).join('')}${A.local.map((f, i) => row(f, i, 'local')).join('')}
     ${A.local.length || A.recipes.length ? '' : '<p class="small muted">Nichts in der eigenen Liste gefunden.</p>'}
     ${A.online ? A.online.map((f, i) => row(f, i, 'online')).join('') || '<p class="small muted">Online nichts gefunden.</p>' : `<button class="btn" data-a="offsearch">🌐 Online suchen (Open Food Facts)</button>`}
@@ -541,7 +565,7 @@ function addStep(step) {
   S.add.step = step; S.modal = addModal; render();
   if (step === 'scan') {
     const v = document.getElementById('scanvideo');
-    T.startScanner(v, code => lookupBarcode(code), msg => { const m = document.getElementById('scanmsg'); if (m) m.textContent = msg; });
+    T.startScanner(v, code => lookupBarcode(code), msg => { const m = document.getElementById('scanmsg'); if (m) m.textContent = msg; }, has => { const b = document.getElementById('torchbtn'); if (b) b.hidden = !has; });
   }
   if (step === 'search') setTimeout(() => document.getElementById('foodsearch')?.focus(), 50);
 }
@@ -561,8 +585,19 @@ async function lookupBarcode(code) {
 function chooseFood(food) {
   if (S.add.mode === 'assign') { assignProduct(S.add.ingId, food); return; }
   S.add.food = food;
-  if (food.recipe) { S.add.grams = 1; if (food.meal) S.add.meal = food.meal; } else S.add.grams = Math.round(food.serving || 100);
+  if (food.portion) { S.add.grams = 1; if (food.meal && S.add.mode !== 'meal') S.add.meal = food.meal; }
+  else {
+    const units = T.unitsFor(food);
+    let def = units.findIndex(([l]) => / M$|mittel/.test(l)); if (def < 0) def = units.findIndex(([l]) => /^1 /.test(l));
+    if (units.length && (def >= 0 || units[0][0] !== 'Portion')) { S.add.unit = def >= 0 ? def : 0; S.add.qty = 1; }
+    else { S.add.unit = null; S.add.qty = Math.round(food.serving || 100); }
+  }
   addStep('amount');
+}
+function amountGrams() {
+  const A = S.add; const u = A.unit != null ? T.unitsFor(A.food)[A.unit] : null;
+  const q = +String(A.qty).replace(',', '.') || 0;
+  return u ? Math.round(q * u[1]) : q;
 }
 const productFor = id => S.foods.find(f => f.source === 'zutat:' + id);
 const productLabel = id => { const f = productFor(id); return f ? [f.brand, f.name].filter(Boolean).join(' – ') : ''; };
@@ -575,6 +610,44 @@ async function assignProduct(id, food) {
   if (error) return toast('Fehler: ' + error.message);
   S.foods.push(data); S.add = null; S.modal = null; toast('Produkt gespeichert'); render();
 }
+
+// ---- Eintrag ändern ----
+function editModal() {
+  const e = S.log.find(x => x.id === S.editId);
+  if (!e) return `<div class="mhead"><h2>Eintrag</h2><button class="icon" data-a="close">✕</button></div><p>Nicht gefunden.</p>`;
+  const mealSel = `<select name="meal">${MEALS.map(([k, n]) => `<option value="${k}" ${e.meal === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  return `<div class="mhead"><h2>Eintrag ändern</h2><button class="icon" data-a="close">✕</button></div>
+    <h3>${esc(e.name)}</h3><p class="small muted">Jetzt: ${e.grams ? fmt(e.grams) + ' g · ' : ''}${fmt(e.kcal)} kcal · ${fmt(e.protein, 1)} g Eiweiß · ${fmt(e.carbs, 1)} g KH · ${fmt(e.fat, 1)} g Fett</p>
+    <form id="editform">
+      ${e.grams ? `<label>Menge in Gramm<input name="amount" type="number" inputmode="decimal" step="any" value="${+e.grams}" required></label>`
+        : `<label>Menge (1 = wie eingetragen, 0,5 = die Hälfte, 2 = doppelt)<input name="amount" type="number" inputmode="decimal" step="0.25" value="1" required></label>
+           <div class="chips">${[0.5, 0.75, 1.25, 1.5, 2].map(v => `<button type="button" class="chipbtn" data-a="setamount" data-v="${v}">×${String(v).replace('.', ',')}</button>`).join('')}</div>`}
+      <label>Mahlzeit${mealSel}</label>
+      <button class="btn primary" type="submit">Speichern</button></form>
+    <button class="btn ghost" data-a="dellog" data-v="${e.id}">🗑 Eintrag löschen</button>`;
+}
+
+// ---- Eigenes Gericht anlegen / bearbeiten ----
+function mealModal() {
+  const d = S.mealDraft; const t = mealTotal(d); const n = +d.portions || 1;
+  return `<div class="mhead"><h2>${d.id ? 'Gericht bearbeiten' : 'Eigenes Gericht'}</h2><button class="icon" data-a="mealcancel">✕</button></div>
+    <label>Name<input id="mealname" value="${esc(d.name)}" placeholder="z. B. Nadines Frühstück"></label>
+    <label>Ergibt Portionen<input id="mealportions" type="number" step="0.5" min="0.5" inputmode="decimal" value="${n}"></label>
+    <h4>Zutaten</h4>
+    ${d.items.map((i, k) => `<div class="item"><span class="grow">${esc(i.name)}<small>${fmt(i.kcal)} kcal · ${fmt(i.protein, 1)} g Eiweiß</small></span>${i.grams ? `<input class="gin" type="number" inputmode="decimal" data-a="mealgrams" data-v="${k}" value="${+i.grams}"><small>g</small>` : ''}<button class="icon del" data-a="mealitemdel" data-v="${k}">✕</button></div>`).join('') || '<p class="small muted">Noch keine Zutaten.</p>'}
+    <button class="btn" data-a="mealadd">＋ Zutat hinzufügen (suchen, scannen, …)</button>
+    <p class="nut">Gesamt: ${nutLine(t)}${n !== 1 ? `<br>Pro Portion: ${nutLine({ kcal: t.kcal / n, protein: t.protein / n, carbs: t.carbs / n, fat: t.fat / n })}` : ''}</p>
+    <button class="btn primary" data-a="mealsave">Gericht speichern</button>
+    ${d.id ? `<button class="btn ghost" data-a="mealdel">🗑 Gericht löschen</button>` : ''}
+    <p class="small muted">Gespeicherte Gerichte findet ihr beide beim Eintragen unter „📖 Gerichte“ und in der Suche.</p>`;
+}
+function openMealEditor(draft) { S.mealDraft = draft; S.add = null; S.modal = mealModal; render(); }
+function readMealForm() {
+  const d = S.mealDraft; if (!d) return;
+  const nm = document.getElementById('mealname'); if (nm) d.name = nm.value;
+  const po = document.getElementById('mealportions'); if (po) d.portions = +String(po.value).replace(',', '.') || 1;
+}
+const itemFromLog = e => ({ name: e.name, grams: e.grams ? +e.grams : null, kcal: +e.kcal, protein: +e.protein, carbs: +e.carbs, fat: +e.fat });
 
 // ---- Woche ----
 function viewWeek() {
@@ -905,7 +978,11 @@ document.addEventListener('click', async ev => {
     case 'tab': S.tab = v; S.modal = null; render(); window.scrollTo(0, 0); break;
     case 'viewas': S.viewAs = v; render(); break;
     case 'week': S.weekOffset = +v; S.tab = 'woche'; render(); break;
-    case 'close': case 'close-bg': T.stopScanner(); S.add = null; S.modal = null; render(); break;
+    case 'close': case 'close-bg':
+      T.stopScanner();
+      if (S.add?.mode === 'meal') { S.add = null; S.modal = mealModal; render(); break; }
+      if (a === 'close-bg' && S.modal === mealModal) break; // Gericht nicht versehentlich verwerfen
+      S.add = null; S.modal = null; render(); break;
     case 'logout': await S.sb.auth.signOut(); location.reload(); break;
     case 'signup': {
       const f = document.getElementById('login');
@@ -954,8 +1031,40 @@ document.addEventListener('click', async ev => {
       if (ok) { toast('Eingetragen'); render(); } break;
     }
     case 'dday': { const nd = L.isoDate(L.addDays(new Date(diaryIso() + 'T12:00'), +v)); S.diaryDate = nd > todayIso() ? todayIso() : nd; render(); break; }
-    case 'dellog': S.log = S.log.filter(e => e.id !== v); render(); await S.sb.from('food_log').delete().eq('id', v); break;
+    case 'dellog': S.log = S.log.filter(e => e.id !== v); if (S.modal === editModal) S.modal = null; render(); await S.sb.from('food_log').delete().eq('id', v); break;
     case 'addfood': openAdd(v); break;
+    case 'editlog': { if (ev.target.closest('.del')) return; S.editId = v; S.modal = editModal; render(); break; }
+    case 'setamount': { const i = document.querySelector('#editform [name=amount]'); if (i) i.value = v; break; }
+    case 'setunit': { S.add.unit = v === '' ? null : +v; S.add.qty = v === '' ? Math.round(S.add.food.serving || 100) : 1; S.modal = addModal; render(); break; }
+    case 'torch': { S.torch = !S.torch; const ok = await T.setTorch(S.torch); if (!ok) S.torch = false; el.textContent = S.torch ? '🔦 Licht aus' : '🔦 Licht'; break; }
+    case 'saveasmeal': {
+      const items = dayLog(me(), diaryIso()).filter(e => e.meal === v);
+      const name = prompt('Name für dieses Gericht (z. B. „Nadines Frühstück“):', MEALS.find(m => m[0] === v)[1] + ' ' + L.personName(me()));
+      if (!name) break;
+      const { data, error } = await S.sb.from('meals').insert({ person: me(), name: name.trim(), portions: 1, items: items.map(itemFromLog) }).select().single();
+      if (error) { toast('Fehler: ' + error.message); break; }
+      S.meals.push(data); toast('Gericht gespeichert – zu finden unter „📖 Gerichte“'); render(); break;
+    }
+    case 'mealnew': openMealEditor({ id: null, name: '', portions: 1, items: [] }); break;
+    case 'mealedit': { const m = S.meals.find(x => x.id === v); if (m) openMealEditor({ id: m.id, name: m.name, portions: +m.portions || 1, items: JSON.parse(JSON.stringify(m.items || [])) }); break; }
+    case 'mealcancel': S.mealDraft = null; S.modal = null; S.add = null; render(); break;
+    case 'mealadd': readMealForm(); S.add = { mode: 'meal', meal: 'snack', step: 'search', query: '', grams: 100 }; S.modal = addModal; render(); break;
+    case 'mealback': T.stopScanner(); S.add = null; S.modal = mealModal; render(); break;
+    case 'mealitemdel': readMealForm(); S.mealDraft.items.splice(+v, 1); render(); break;
+    case 'mealsave': {
+      readMealForm(); const d = S.mealDraft;
+      if (!d.name.trim()) { toast('Bitte einen Namen eingeben'); break; }
+      if (!d.items.length) { toast('Bitte mindestens eine Zutat hinzufügen'); break; }
+      const row = { person: d.person || me(), name: d.name.trim(), portions: d.portions || 1, items: d.items, updated_at: new Date().toISOString() };
+      const q = d.id ? S.sb.from('meals').update(row).eq('id', d.id).select().single() : S.sb.from('meals').insert(row).select().single();
+      const { data, error } = await q;
+      if (error) { toast('Fehler: ' + error.message); break; }
+      S.meals = [...S.meals.filter(m => m.id !== data.id), data]; S.mealDraft = null; S.modal = null; toast('Gericht gespeichert'); render(); break;
+    }
+    case 'mealdel': {
+      const d = S.mealDraft; if (!d?.id || !confirm(`Gericht „${d.name}“ löschen?`)) break;
+      await S.sb.from('meals').delete().eq('id', d.id); S.meals = S.meals.filter(m => m.id !== d.id); S.mealDraft = null; S.modal = null; toast('Gelöscht'); render(); break;
+    }
     case 'eatplanned': {
       const f = plannedFor(me(), diaryIso())[+v]; if (!f) break;
       const ok = await addLog({ meal: f.meal, name: f.name, ref: f.planRef, grams: null, ...f.portion, source: 'plan' });
@@ -963,7 +1072,7 @@ document.addEventListener('click', async ev => {
     }
     case 'assign': S.add = { mode: 'assign', ingId: v, step: 'search', query: '' }; S.modal = addModal; render(); break;
     case 'unassign': { const f = productFor(v); if (f) { await S.sb.from('foods').delete().eq('id', f.id); S.foods = S.foods.filter(x => x.id !== f.id); } S.add = null; S.modal = null; render(); break; }
-    case 'closeadd': T.stopScanner(); S.add = null; S.modal = null; render(); break;
+    case 'closeadd': T.stopScanner(); if (S.add?.mode === 'meal') { S.add = null; S.modal = mealModal; } else { S.add = null; S.modal = null; } render(); break;
     case 'addstep': addStep(v); break;
     case 'offsearch': {
       S.add.loading = true; S.add.online = null; document.getElementById('foodresults').innerHTML = foodResults();
@@ -982,8 +1091,14 @@ document.addEventListener('click', async ev => {
     case 'setgrams': { const gi = document.getElementById('grams'); gi.value = v; gi.dispatchEvent(new Event('input', { bubbles: true })); break; }
     case 'readd': {
       const e = S.add.recentList[+v];
+      if (S.add.mode === 'meal') { S.mealDraft.items.push(itemFromLog(e)); toast('Zum Gericht hinzugefügt'); S.add = null; S.modal = mealModal; render(); break; }
       const ok = await addLog({ meal: S.add.meal, name: e.name, grams: e.grams, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat, source: e.source, ref: e.ref });
-      if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; render(); } break;
+      if (ok) {
+        S.add.added = S.add.added || {}; S.add.added[+v] = (S.add.added[+v] || 0) + 1;
+        toast(`${e.name} eingetragen`); const r = document.getElementById('foodresults'); if (r) r.innerHTML = foodResults();
+        if (S.tab === 'tagebuch') { const sc = document.querySelector('.modal')?.scrollTop; render(); const m = document.querySelector('.modal'); if (m && sc != null) m.scrollTop = sc; }
+      }
+      break;
     }
     case 'weight2profile': {
       const p = me(); S.profiles[p] = { ...S.profiles[p], weight: +v }; delete S.profiles[p].placeholder;
@@ -1021,6 +1136,19 @@ document.addEventListener('change', async ev => {
   if (a === 'dessert') await savePlan({ ...plan, dessert: el.value || null });
   if (a === 'pot') { const np = { ...plan, pot: { ...(plan.pot || {}), [v]: +el.value || null } }; S.plans[weekStartIso()] = np; await savePlan(np); S.modal = cookModal; render(); }
   if (a === 'note') await saveRating(v, null, el.value);
+  if (a === 'mealgrams') {
+    readMealForm(); const it = S.mealDraft.items[+v]; const ng = +String(el.value).replace(',', '.');
+    if (it && it.grams && ng > 0) { const f = ng / it.grams; for (const k of ['kcal', 'protein', 'carbs', 'fat']) it[k] = Math.round(it[k] * f * 10) / 10; it.grams = ng; }
+    render();
+  }
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'scanphoto' || !ev.target.files?.[0]) return;
+  const m = document.getElementById('scanmsg'); if (m) m.textContent = 'Foto wird gelesen …';
+  T.stopScanner();
+  const code = await T.decodeFile(ev.target.files[0]);
+  if (code) await lookupBarcode(code);
+  else { if (m) m.textContent = 'Auf dem Foto wurde kein Barcode erkannt. Bitte näher ran (Barcode groß im Bild, scharf) oder die Nummer eintippen.'; ev.target.value = ''; }
 });
 
 // Aufgeklappte Bereiche merken, damit sie beim Abhaken nicht zuklappen
@@ -1040,8 +1168,10 @@ document.addEventListener('input', ev => {
     return;
   }
   if (el.id === 'grams') {
-    S.add.grams = +el.value || 0;
-    const n = document.getElementById('amountnut'); if (n) n.innerHTML = nutLine(foodNut(S.add.food, S.add.grams));
+    if (S.add.food.portion) { S.add.grams = +String(el.value).replace(',', '.') || 0; const n = document.getElementById('amountnut'); if (n) n.innerHTML = nutLine(foodNut(S.add.food, S.add.grams)); return; }
+    S.add.qty = el.value;
+    const g = amountGrams(); const u = S.add.unit != null;
+    const n = document.getElementById('amountnut'); if (n) n.innerHTML = (u ? `= ${fmt(g)} g · ` : '') + nutLine(T.nutFor(S.add.food, g));
     return;
   }
   if (el.dataset?.a === 'search') {
@@ -1060,19 +1190,40 @@ document.addEventListener('submit', async ev => {
   }
   if (f.id === 'barcodeform') { T.stopScanner(); await lookupBarcode(f.code.value); return; }
   if (f.id === 'amountform') {
-    const A = S.add; const g = +String(f.grams.value).replace(',', '.'); const n = foodNut(A.food, g);
-    if (A.food.recipe) {
-      const ok = await addLog({ meal: document.getElementById('addmeal').value, name: A.food.planRef && g === 1 ? A.food.name : `${A.food.name} (${portLabel(g, A.food)})`, grams: null, ...n, source: 'rezept', ref: A.food.planRef && g === 1 ? A.food.planRef : 'rez:' + A.food.recipe });
-      if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; S.tab = 'tagebuch'; render(); }
+    const A = S.add; const backToSearch = () => { S.add = { meal: A.meal, mode: A.mode, step: 'search', query: '', grams: 100, added: A.added }; S.modal = addModal; S.tab = 'tagebuch'; render(); };
+    if (A.food.portion) {
+      const g = +String(f.grams.value).replace(',', '.'); const n = foodNut(A.food, g);
+      const name = A.food.planRef && g === 1 ? A.food.name : `${A.food.name} (${portLabel(g, A.food)})`;
+      if (A.mode === 'meal') { S.mealDraft.items.push({ name, grams: null, ...n }); toast('Zum Gericht hinzugefügt'); S.add = null; S.modal = mealModal; render(); return; }
+      A.meal = document.getElementById('addmeal').value;
+      const ok = await addLog({ meal: A.meal, name, grams: null, ...n, source: A.food.source === 'gericht' ? 'gericht' : 'rezept', ref: A.food.planRef && g === 1 ? A.food.planRef : (A.food.mealId ? 'meal:' + A.food.mealId : 'rez:' + A.food.recipe) });
+      if (ok) { toast(`${A.food.name} eingetragen – du kannst gleich weiter eintragen`); backToSearch(); }
       return;
     }
-    const ok = await addLog({ meal: document.getElementById('addmeal').value, name: A.food.name + (A.food.brand && A.food.brand !== 'Grundzutat' ? ` (${A.food.brand})` : ''), grams: g, ...n, source: A.food.source, ref: A.food.key });
-    if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; S.tab = 'tagebuch'; render(); }
+    A.qty = f.grams.value; const g = amountGrams(); const n = T.nutFor(A.food, g);
+    const u = A.unit != null ? T.unitsFor(A.food)[A.unit] : null;
+    const name = A.food.name + (A.food.brand && !['Grundzutat', 'Richtwert'].includes(A.food.brand) ? ` (${A.food.brand})` : '') + (u ? ` – ${String(+String(A.qty).replace(',', '.')).replace('.', ',')} × ${u[0]}` : '');
+    if (A.mode === 'meal') { S.mealDraft.items.push({ name, grams: g, ...n }); toast('Zum Gericht hinzugefügt'); S.add = null; S.modal = mealModal; render(); return; }
+    A.meal = document.getElementById('addmeal').value;
+    const ok = await addLog({ meal: A.meal, name, grams: g, ...n, source: A.food.source, ref: A.food.key });
+    if (ok) { toast(`${A.food.name} eingetragen – du kannst gleich weiter eintragen`); backToSearch(); }
     return;
   }
+  if (f.id === 'editform') {
+    const e = S.log.find(x => x.id === S.editId); if (!e) return;
+    const amt = +String(f.amount.value).replace(',', '.'); if (!(amt > 0)) return toast('Bitte eine Menge eingeben');
+    const k = e.grams ? amt / +e.grams : amt;
+    const upd = { meal: f.meal.value, grams: e.grams ? amt : null };
+    for (const x of ['kcal', 'protein', 'carbs', 'fat']) upd[x] = Math.round(+e[x] * k * 10) / 10;
+    const { error } = await S.sb.from('food_log').update(upd).eq('id', e.id);
+    if (error) return toast('Fehler: ' + error.message);
+    Object.assign(e, upd); S.modal = null; toast('Geändert'); render(); return;
+  }
   if (f.id === 'quickform') {
+    const num = v => +String(v || 0).replace(',', '.') || 0;
+    if (S.add.mode === 'meal') { S.mealDraft.items.push({ name: f.name.value.trim(), grams: null, kcal: num(f.kcal.value), protein: num(f.protein.value), carbs: num(f.carbs.value), fat: num(f.fat.value) }); toast('Zum Gericht hinzugefügt'); S.add = null; S.modal = mealModal; render(); return; }
     const ok = await addLog({ meal: document.getElementById('addmeal').value, name: f.name.value.trim(), kcal: f.kcal.value, protein: f.protein.value, carbs: f.carbs.value, fat: f.fat.value, source: 'schnell' });
-    if (ok) { toast('Eingetragen'); S.add = null; S.modal = null; render(); }
+    if (ok) { toast('Eingetragen'); S.add = { meal: S.add.meal, step: 'search', query: '', grams: 100 }; S.modal = addModal; render(); }
     return;
   }
   if (f.id === 'customform') {
