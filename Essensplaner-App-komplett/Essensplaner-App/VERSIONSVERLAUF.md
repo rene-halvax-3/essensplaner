@@ -8,6 +8,14 @@ App-Adresse: https://rene-halvax-3.github.io/essensplaner/Essensplaner-App-kompl
 
 ---
 
+## Version 21 – 15.12.2026
+- **Stück statt Gramm:** Beim Eintragen gibt es Einheiten, z. B. Eier in S/M/L/XL, Banane und Apfel klein/mittel/groß, Scheibe Brot/Toast/Käse, Semmel, Stück laut Packung. Dann einfach „5“ eingeben – die Gramm rechnet die App
+- **Einträge ändern:** Im Tagebuch einen Eintrag antippen → Menge (Gramm) oder Mahlzeit ändern, oder löschen
+- **Eigene Gerichte:** Unter „📖 Gerichte“ → „＋ Eigenes Gericht anlegen“ (Name, Zutaten suchen/scannen, Portionen). Oder im Tagebuch bei einer Mahlzeit „💾 Als Gericht speichern“ – z. B. Nadines Frühstück einmal anlegen, danach mit einem Tipp eintragen. Gerichte lassen sich bearbeiten (✏️) und löschen
+- **Mehrere hintereinander eintragen:** Das Eintragen-Fenster bleibt offen – bei „Zuletzt gegessen“ mehrere „+“ antippen, nach jedem Lebensmittel geht es zurück zur Suche. Schließen mit „✓ Fertig“
+- **Barcode-Scanner neu:** viel bessere Erkennung (zxing-cpp/WebAssembly), schärferes Kamerabild, Zielrahmen, Licht-Knopf (wo das Handy es kann) und „📸 Foto vom Barcode“ – das iPhone stellt dabei scharf, das klappt fast immer
+- **Datenbank:** `supabase/update-4-gerichte.sql` einmal ausführen (für eigene Gerichte)
+
 ## Version 20 – 14.12.2026
 - Kalender wieder wie vorher: Im Reiter Woche gibt es nur den Knopf „📅 Erinnerungen dieser Woche in den Kalender“ (einmal pro Woche antippen). Das automatische Kalender-Abo aus Version 18 ist aus der App entfernt
 - **Datenbank:** keine Änderung (die Kalender-Funktion in Supabase kann bleiben oder gelöscht werden)
